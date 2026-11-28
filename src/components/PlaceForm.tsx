@@ -1,13 +1,19 @@
+import { compactAddress } from '../services/compactAddress'
+import { loadCatalog } from '../services/catalog'
+import type { Catalog } from '../services/catalog'
+import { applyOpeningHours, openingHoursMatch } from '../services/openingHours'
+import type { HoursDraft } from '../services/openingHours'
+import OpeningHours from './OpeningHours'
 import { shouldAutoLookup } from '../services/importLocationSuggestion'
 import { loadBoundaries, locateNeighborhood } from '../services/neighborhoodBoundaries'
 import type { Boundary } from '../services/neighborhoodBoundaries'
 import AddressSearch from './AddressSearch'
 import type { AddressLocation } from '../services/addressLookup'
-import { categoryLabels, statusLabels } from '../data/placeLabels'
+import { statusLabels } from '../data/placeLabels'
 import { translateValidation, clearValidation } from '../i18n'
 import { useTranslation } from 'react-i18next'
 
-import { useEffect, useState, useId } from 'react'
+import { useEffect, useState, useId, useRef } from 'react'
 import type { FormEvent } from 'react'
 import { duplicateConfirmationKey, findPossibleDuplicates } from '../services/placeDuplicates'
 import { placeRequirements, validLocation } from '../services/placeValidation'
@@ -70,6 +76,22 @@ function PlaceForm({
                    }: PlaceFormProps) {
     const { t } = useTranslation()
     const hintId = useId()
+    const [step, setStep] = useState(editingPlace ? 2 : 1)
+    const stepHeading = useRef<HTMLHeadingElement>(null)
+    useEffect(() => { stepHeading.current?.focus() }, [step])
+    const [smokingAllowed, setSmokingAllowed] = useState(editingPlace?.smokingAllowed ?? false)
+    const [selectedOsmId, setSelectedOsmId] = useState(editingPlace?.osmId ?? osmSuggestion?.osmId)
+    const [hoursDraft, setHoursDraft] = useState<HoursDraft | null>(() => editingPlace
+        ? { value: editingPlace.openingHours ?? '', source: editingPlace.openingHoursSource, manual: true }
+        : applyOpeningHours(null, osmSuggestion?.openingHours))
+    const [hoursCatalog, setHoursCatalog] = useState<Catalog>()
+    useEffect(() => {
+        if (!active || !googleMapsSuggestion || editingPlace) return
+        const controller = new AbortController()
+        loadCatalog(controller.signal).then(data => { if (!controller.signal.aborted) setHoursCatalog(data) })
+            .catch(() => { /* Optional enrichment: manual entry remains available. */ })
+        return () => controller.abort()
+    }, [active, googleMapsSuggestion, editingPlace])
 
     // Eingabefelder mit vorhandenen Daten initialisieren
     const [name, setName] = useState(
@@ -103,13 +125,7 @@ function PlaceForm({
     )
 
 
-    const [googleMapsUrl, setGoogleMapsUrl] = useState(
-        editingPlace?.googleMapsUrl ??
-        googleMapsSuggestion ??
-        ''
-    )
-
-
+    const googleMapsUrl = editingPlace?.googleMapsUrl ?? googleMapsSuggestion ?? ''
 
     const [notes, setNotes] = useState(
         editingPlace?.notes ?? ''
@@ -169,7 +185,13 @@ function PlaceForm({
     const setNeighborhood = (value: string | ((current: string) => string)) => setNeighborhoodInput(typeof value === 'function' ? value(neighborhood) : value)
     const { district, missing } = placeRequirements(name, neighborhood, formLocation, editingPlace?.district)
 
+    const hoursMatch = hoursCatalog && !editingPlace ? openingHoursMatch(hoursCatalog.places, name, address, formLocation, categoryChosen ? category : undefined) : null
+    const hours = hoursDraft ?? applyOpeningHours(null, hoursMatch?.openingHours)
+    const openingHours = hours?.value ?? ''
+
     function enrichFromCatalog(place: OsmPlace) {
+        setSelectedOsmId(place.osmId)
+        setHoursDraft(current => applyOpeningHours(current, place.openingHours))
         setName(current => current.trim() ? current : place.name)
         setAddress(current => current.trim() ? current : place.address ?? '')
         setCuisine(current => current.trim() ? current : place.cuisine.join(', '))
@@ -217,9 +239,11 @@ function PlaceForm({
 
         // Pflichtfelder prüfen
         if (!formLocation || missing.length || !district) {
+            setStep(1)
             return
         }
-
+        if (step === 1) { setStep(2); setSaveAttempted(false); return }
+        if (showDuplicates) return
 
         // Datensatz erstellen oder vorhandenen aktualisieren
         const placeData: Place = {
@@ -241,7 +265,10 @@ function PlaceForm({
             district,
             neighborhood: neighborhood || undefined,
             address: address.trim() || undefined,
-            osmId: editingPlace?.osmId ?? osmSuggestion?.osmId,
+            osmId: selectedOsmId,
+            openingHours: openingHours.trim() ? openingHours : undefined,
+            openingHoursSource: openingHours.trim() ? hours?.source : undefined,
+            smokingAllowed,
 
             latitude: formLocation.latitude,
             longitude: formLocation.longitude,
@@ -311,7 +338,9 @@ function PlaceForm({
                     </section>
                 )}
 
-                {/* Allgemeine Informationen */}
+                <h3 className="form-step-title" ref={stepHeading} tabIndex={-1}>{t(step === 1 ? '1. Ort auswählen' : '2. Angaben ergänzen')}</h3>
+                <fieldset className="form-step" hidden={step !== 1} disabled={step !== 1}>
+                <legend className="sr-only">{t('Ort auswählen')}</legend>
 
                 <div className="form-grid">
 
@@ -348,11 +377,14 @@ function PlaceForm({
 
 
                 <section className="enrichment">
-                    <button className="place-search-toggle" type="button" aria-expanded={searchOpen} aria-controls={`${hintId}-manual-search`} onClick={() => setSearchOpen(open => !open)}>
-                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
-                        <span><strong>{t('Ort suchen')}</strong><small>{t('Nach einem anderen Ort oder einer Adresse suchen')}</small></span>
-                        <svg className="search-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
-                    </button>
+                {formLocation && <>
+                <div className="location-summary" aria-describedby={!formLocation && showErrors ? `${hintId}-location` : undefined}>
+                    <span>{googleMapsSuggestion && formLocation ? <><strong>{name}</strong>{address && <span>{address}</span>}{neighborhood && <span>{neighborhood}</span>}</> : t(resolving ? 'Standort wird ermittelt …' : formLocation ? 'Standort ausgewählt' : 'Noch kein Standort ausgewählt')}</span>
+                    <button type="button" onClick={onPickLocation}>{t(formLocation ? 'Standort ändern' : 'Standort auf Karte auswählen')}</button>
+                    {!formLocation && showErrors && <p id={`${hintId}-location`} className="field-hint" role="status">{t('Der Standort fehlt noch. Bitte wähle den Ort auf der Karte oder über die Suche.')}</p>}
+                </div>
+                </>}
+
                     {!searchOpen && !enriched && !formLocation && googleMapsSuggestion && active && !autoAddress && <PlaceSearch automatic onSearchingChange={setCatalogBusy} fallback={<AddressSearch key={address} address={address} name={name} onPreview={onPreviewAddress} />} name={name} address={address} location={formLocation} onSelect={enrichFromCatalog} />}
                     {!searchOpen && !enriched && autoAddress && active && <AddressSearch key={address} automatic onSearchingChange={busy => setAddressSearch({ address, busy })} address={address} name={name} onPreview={onPreviewAddress} onAutoAccept={place => {
                         if (active && !formLocation && shouldAutoLookup(googleAddress, address, false)) {
@@ -362,6 +394,11 @@ function PlaceForm({
                         }
                     }} />}
                     {enriched && !automaticallyLocated && <p role="status">{t('Fehlende Angaben ergänzt. Bitte prüfe die Angaben.')}</p>}
+                    <button className="place-search-toggle" type="button" aria-expanded={searchOpen} aria-controls={`${hintId}-manual-search`} onClick={() => setSearchOpen(open => !open)}>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
+                        <span><strong>{t('Ort suchen')}</strong><small>{t('Nach einem anderen Ort oder einer Adresse suchen')}</small></span>
+                        <svg className="search-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+                    </button>
                     <div id={`${hintId}-manual-search`} hidden={!searchOpen}>{searchOpen && active && <PlaceSearch name={name} location={formLocation} category={categoryChosen ? category : undefined} onSelect={enrichFromCatalog} />}</div>
                 </section>
 
@@ -383,44 +420,35 @@ function PlaceForm({
                     {automaticNeighborhood && neighborhood !== automaticNeighborhood && <button type="button" onClick={() => setNeighborhoodInput(automaticNeighborhood)}>{t('Erkannten Ortsteil übernehmen')}</button>}
                 </small>}
 
+
+
+                {!formLocation && <>
                 <div className="location-summary" aria-describedby={!formLocation && showErrors ? `${hintId}-location` : undefined}>
                     <span>{googleMapsSuggestion && formLocation ? <><strong>{name}</strong>{address && <span>{address}</span>}{neighborhood && <span>{neighborhood}</span>}</> : t(resolving ? 'Standort wird ermittelt …' : formLocation ? 'Standort ausgewählt' : 'Noch kein Standort ausgewählt')}</span>
                     <button type="button" onClick={onPickLocation}>{t(formLocation ? 'Standort ändern' : 'Standort auf Karte auswählen')}</button>
                     {!formLocation && showErrors && <p id={`${hintId}-location`} className="field-hint" role="status">{t('Der Standort fehlt noch. Bitte wähle den Ort auf der Karte oder über die Suche.')}</p>}
                 </div>
-
-                <details className="extra-fields"><summary>{t('Weitere Angaben (optional)')}</summary>
+                </>}
+                <details className="extra-fields"><summary>{t('Adresse korrigieren')}</summary>
                     <label>{t('Adresse (optional)')}<input value={address} onChange={event => setAddress(event.target.value)} placeholder={t('Straße, Hausnummer, Postleitzahl')} /></label>
-                    <label>
-                        {t("Küche / Angebot")}
-                        <input
-                            type="text"
-                            value={cuisine}
-                            onChange={e => setCuisine(e.target.value)}
-                            placeholder={t("z. B. Döner, Vietnamesisch")}
-                        />
-                    </label>
-
-                {/* Sitzmöglichkeiten */}
-
-                <h3>{t("Sitzmöglichkeiten")}</h3>
-
-                <label>
-                    {t("Sitzplätze vorhanden?")}
-                    <select
-                        value={seating}
-                        onChange={e =>
-                            setSeating(e.target.value as Seating)
-                        }
-                    >
-                        <option value="unknown">{t("Unbekannt")}</option>
-                        <option value="yes">{t("Ja")}</option>
-                        <option value="no">{t("Nein")}</option>
-                    </select>
-                </label>
-
+                </details>
+                </fieldset>
+                <fieldset className="form-step" hidden={step !== 2} disabled={step !== 2}>
+                <legend className="sr-only">{t('Angaben ergänzen')}</legend>
+                <div className="location-summary">
+                    <span><strong>{name}</strong><span>{neighborhood || district}</span>{address && <span>{compactAddress(address)}</span>}</span>
+                    <button type="button" onClick={() => { setStep(1); onPickLocation() }}>{t('Standort ändern')}</button>
+                </div>
+                <div className="details-fields">
+                    <label>{t('Entdeckerstatus')}<select value={status} onChange={e => setStatus(e.target.value as PlaceStatus)}>
+                        {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+                    </select></label>
+                    <label>{t('Küche / Angebot')}<input value={cuisine} onChange={e => setCuisine(e.target.value)} placeholder={t('z. B. Döner, Vietnamesisch')} /></label>
+                    <label>{t('Sitzmöglichkeiten')}<select value={seating} onChange={e => setSeating(e.target.value as Seating)}>
+                        <option value="unknown">{t('Unbekannt')}</option><option value="yes">{t('Ja')}</option><option value="no">{t('Nein')}</option>
+                    </select></label>
                 {seating === 'yes' && (
-                    <div className="seating-details">
+                    <details className="seating-details"><summary>{t("Sitzdetails (optional)")}</summary>
 
                         <label>
                             {t("Anzahl der Sitzplätze")}
@@ -485,145 +513,34 @@ function PlaceForm({
                             </label>
 
                         </div>
-                    </div>
+                    </details>
                 )}
 
-                {/* Weitere Informationen */}
 
-                <h3>{t("Weitere Informationen")}</h3>
-
-                <div className="form-grid">
-
-                    <label>
-                        {t("Google-Maps-Link (optional)")}
-                        <input
-                            type="url"
-                            value={googleMapsUrl}
-                            onChange={e => {
-                                setGoogleMapsUrl(e.target.value)
-                                setConfirmedDuplicateKey(undefined)
-                            }}
-                            placeholder="https://www.google.com/maps/..."
-                        />
+                    <label>{t('Öffnungszeiten (optional)')}
+                        <textarea value={openingHours} rows={3} onChange={e => setHoursDraft({ value: e.target.value, manual: true })}
+                            placeholder={t('z. B. Montag–Freitag 10–18 Uhr')} aria-describedby={`${hintId}-hours`} />
                     </label>
-
-                    <label>
-                        {t("Website (optional)")}
-                        <input
-                            type="url"
-                            value={website}
-                            onChange={e =>
-                                setWebsite(e.target.value)
-                            }
-                            placeholder="https://..."
-                        />
-                    </label>
-
-                    <label>
-                        {t("Entdeckerstatus")}
-                        <select
-                            value={status}
-                            onChange={e =>
-                                setStatus(e.target.value as PlaceStatus)
-                            }
-                        >
-                            <option value="unentdeckt">
-                                {t("Unentdeckt")}
-                            </option>
-                            <option value="vorgemerkt">
-                                {t("Vorgemerkt")}
-                            </option>
-                            <option value="empfohlen">
-                                {t("Empfohlen")}
-                            </option>
-                            <option value="nicht_empfohlen">
-                                {t("Nicht empfohlen")}
-                            </option>
-                        </select>
-                    </label>
-
+                    <small id={`${hintId}-hours`}>{t('Freitext ist möglich. Übernommene Sonderregeln bitte vollständig erhalten.')}</small>
+                    <OpeningHours value={openingHours} />
+                    {openingHours && hours?.source === 'osm' && <small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t('Öffnungszeiten laut OpenStreetMap')}</a></small>}
+                    <label>{t('Website (optional)')}<input type="url" value={website} onChange={e => setWebsite(e.target.value)} placeholder="https://..." /></label>
+                    <label>{t('Unsere Notizen')}<textarea value={notes} onChange={e => setNotes(e.target.value)} rows={4} placeholder={t('Wie war der Ort? Was hat uns gefallen oder nicht gefallen?')} /></label>
                 </div>
-
-                <label className="notes-field">
-                    {t("Unsere Notizen")}
-                    <textarea
-                        value={notes}
-                        onChange={e => setNotes(e.target.value)}
-                        placeholder={t("Wie war der Ort? Was hat uns gefallen oder nicht gefallen?")}
-                        rows={4}
-                    />
-                </label>
-
+                <details className="extra-fields"><summary>{t('Weitere Angaben (optional)')}</summary>
+                    <label>{t('Adresse (optional)')}<input value={address} onChange={e => setAddress(e.target.value)} placeholder={t('Straße, Hausnummer, Postleitzahl')} /></label>
+                    <label><input type="checkbox" checked={smokingAllowed} onChange={e => setSmokingAllowed(e.target.checked)} />{t('Rauchen erlaubt')}</label>
                 </details>
-
-                {/* Vorschau */}
-
-                <details className="place-preview"><summary>{t("Vorschau")}</summary>
-
-                    <strong>
-                        {editingPlace
-                            ? t("Vorschau der Änderungen")
-                            : t("Vorschau des neuen Ortes")}
-                    </strong>
-
-                    <p>
-                        {name || t("Neuer Ort")} ·
-                        {' '}{cuisine || t(categoryLabels[category])} ·
-                        {' '}{getDistrictForNeighborhood(neighborhood) ? neighborhood : t("Kein Ortsteil")}
-                    </p>
-
-                    <p>{t('Status: {{status}}', { status: t(statusLabels[status]) })}</p>
-
-                    <p>
-                        {t("Sitzplätze:")} {
-                        seating === 'yes' ? t("Ja") :
-                            seating === 'no' ? t("Nein") : t("Unbekannt")
-                    }
-
-                        {seating === 'yes' &&
-                            ` · ${
-                                capacity === 'few' ? t("Wenige") :
-                                    capacity === 'many' ? t("Viele") :
-                                        t("Anzahl unbekannt")
-                            }`}
-                    </p>
-
-                    {seating === 'yes' && (
-                        <p>
-                            {[
-                                indoor && t("Drinnen"),
-                                outdoor && t("Draußen"),
-                                cozy && t("Gemütlich"),
-                                cramped && t("Eng")
-                            ].filter(Boolean).join(' · ')}
-                        </p>
-                    )}
-
-                    {notes.trim() && (
-                        <p>
-                            {t("Notiz:")} {notes}
-                        </p>
-                    )}
-
-                </details>
-
+                </fieldset>
                 <div className="form-actions">
-
-                {saveAttempted && missing.length > 0 && <div id={`${hintId}-missing`} className="validation-summary" role="status">
-                    <strong>{t('Zum Speichern fehlt noch:')}</strong>
-                    <ul>{missing.map(message => <li key={message}>{t(message)}</li>)}</ul>
-                </div>}
-                <button
-                    type="submit"
-                    className="save-place-button"
-                    aria-describedby={saveAttempted && missing.length ? `${hintId}-missing` : undefined}
-                >
-                    {editingPlace
-                        ? t("Änderungen speichern")
-                        : t("Ort hinzufügen")}
-                </button>
-
-                <button type="button" className="cancel-edit-button" onClick={editingPlace ? onCancelEdit : onCancelNew}>{t('Abbrechen')}</button>
+                    {saveAttempted && missing.length > 0 && <div id={`${hintId}-missing`} className="validation-summary" role="alert">
+                        <strong>{t('Zum Speichern fehlt noch:')}</strong><ul>{missing.map(message => <li key={message}>{t(message)}</li>)}</ul>
+                    </div>}
+                    {step === 2 && <button type="button" onClick={() => { setStep(1); setSaveAttempted(false) }}>{t('Zurück zur Ortsauswahl')}</button>}
+                    <button type="submit" className="save-place-button" aria-describedby={saveAttempted && missing.length ? `${hintId}-missing` : undefined}>
+                        {t(step === 1 ? 'Weiter zu den Angaben' : editingPlace ? 'Änderungen speichern' : 'Ort hinzufügen')}
+                    </button>
+                    <button type="button" className="cancel-edit-button" onClick={editingPlace ? onCancelEdit : onCancelNew}>{t('Abbrechen')}</button>
                 </div>
 
             </form>

@@ -147,3 +147,15 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: #195f4e; }
 .candidate-details, .search-info { font-size: 13px; color: #60766c; overflow-wrap: anywhere; }
 .candidate-details summary, .search-info summary { min-height: 44px; display: list-item; padding: 12px 0; }
 .candidate-details p { margin: 0 0 8px; }
+
+.form-step { border: 0; margin: 0; padding: 0; min-width: 0; }
+.form-step[hidden] { display: none; }
+.form-step-title { margin: 0 0 16px; font-size: 17px; }
+.form-step-title:focus { outline: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.details-fields { display: grid; gap: 14px; }
+.opening-hours-week { margin: 0; font-size: 14px; }
+.opening-hours-week > div { display: flex; gap: 12px; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #dce4dc; }
+.opening-hours-week dd { margin: 0; text-align: right; }
+.opening-hours-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.seating-details > label { margin: 10px 0; }

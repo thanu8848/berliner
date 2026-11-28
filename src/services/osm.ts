@@ -11,6 +11,7 @@ export interface OsmPlace {
     cuisine: string[]
     address?: string
     neighborhood?: string
+    openingHours?: string
     website?: string
 }
 
@@ -108,6 +109,7 @@ export async function searchNearbyOsmPlaces(
                 : [],
             address: [ [tags['addr:street'], tags['addr:housenumber']].filter(Boolean).join(' '), [tags['addr:postcode'], tags['addr:city']].filter(Boolean).join(' ') ].filter(Boolean).join(', ') || undefined,
             neighborhood: tags['addr:suburb'],
+            openingHours: tags.opening_hours,
             website: tags.website ?? tags['contact:website']
         })
     }

@@ -16,6 +16,7 @@ function validPlace(value: unknown): value is OsmPlace {
     return typeof p.osmId === 'string' && typeof p.name === 'string'
         && ['restaurant', 'imbiss', 'cafe', 'bar', 'kneipe'].includes(p.category)
         && Number.isFinite(p.latitude) && Number.isFinite(p.longitude)
+        && (p.openingHours === undefined || typeof p.openingHours === 'string')
         && Array.isArray(p.cuisine) && p.cuisine.every(c => typeof c === 'string')
 }
 

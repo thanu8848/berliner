@@ -99,6 +99,23 @@ export function createPlacePopup(
         content.append(notes)
     }
 
+    if (place.openingHours) {
+        const hours = document.createElement('p')
+        hours.className = 'opening-hours-text'
+        hours.textContent = `${t('Öffnungszeiten')}: ${place.openingHours}`
+        content.append(hours)
+        if (place.openingHoursSource === 'osm') {
+            const source = document.createElement('a')
+            source.href = 'https://www.openstreetmap.org/copyright'
+            source.target = '_blank'
+            source.rel = 'noopener noreferrer'
+            source.textContent = t('Öffnungszeiten laut OpenStreetMap')
+            const small = document.createElement('small')
+            small.append(source)
+            content.append(small)
+        }
+    }
+
     // Website
     if (place.website && /^https?:\/\//i.test(place.website)) {
         const website = document.createElement('a')

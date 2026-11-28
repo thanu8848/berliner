@@ -38,7 +38,7 @@ class Places(osmium.SimpleHandler):
         place = dict(osmId=osm_id, name=name, category=category, latitude=round(lat, 7), longitude=round(lon, 7),
                      cuisine=[c.strip() for c in tags.get('cuisine', '').split(';') if c.strip()])
         for key, val in {'address': address(tags), 'website': tags.get('website', tags.get('contact:website', '')),
-                         'neighborhood': tags.get('addr:suburb', '')}.items():
+                         'neighborhood': tags.get('addr:suburb', ''), 'openingHours': tags.get('opening_hours', '')}.items():
             if val:
                 if key == 'website' and not val.startswith(('https://', 'http://')):
                     continue

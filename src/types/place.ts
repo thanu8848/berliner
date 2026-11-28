@@ -47,6 +47,8 @@ export interface Place {
     smokingAllowed?: boolean
     address?: string
     osmId?: string
+    openingHours?: string
+    openingHoursSource?: 'osm'
     website?: string
     googleMapsUrl?: string
     notes?: string
