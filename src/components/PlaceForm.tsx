@@ -130,6 +130,7 @@ function PlaceForm({
     const [websiteInput, setWebsite] = useState<string | null>(
         editingPlace?.website ?? osmSuggestion?.website ?? null
     )
+    const [websiteEditorOpen, setWebsiteEditorOpen] = useState(false)
 
 
     const googleMapsUrl = editingPlace?.googleMapsUrl ?? googleMapsSuggestion ?? ''
@@ -298,7 +299,9 @@ function PlaceForm({
             osmId: selectedOsmId ?? businessMatch?.osmId,
             openingHours: openingHours.trim() ? openingHours : undefined,
             openingHoursSource: openingHours.trim() ? hours?.source : undefined,
-            smokingPolicy,
+            smokingPolicy: showSmoking && isBarOrPub
+                ? smokingPolicy
+                : undefined,
 
             latitude: formLocation.latitude,
             longitude: formLocation.longitude,
@@ -496,7 +499,6 @@ function PlaceForm({
                         {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
                     </select></label>
                     <label>{t('Küche / Angebot')}<input value={cuisine} onChange={e => setCuisine(e.target.value)} placeholder={t('z. B. Döner, Vietnamesisch')} /></label>
-                    {showSmoking && isBarOrPub && smokingField}
                     <label>{t('Sitzmöglichkeiten')}<select value={seating} onChange={e => setSeating(e.target.value as Seating)}>
                         <option value="unknown">{t('Unbekannt')}</option><option value="yes">{t('Ja')}</option><option value="no">{t('Nein')}</option>
                     </select></label>
@@ -574,21 +576,74 @@ function PlaceForm({
                         </div>
                     </div>
                 )}
-
+                    {showSmoking && isBarOrPub && smokingField}
 
                     <label>{t('Öffnungszeiten (optional)')}
                         <textarea value={openingHours} rows={3} onChange={e => setHoursDraft({ value: e.target.value, manual: true })}
                             placeholder={t('z. B. Montag–Freitag 10–18 Uhr')} aria-describedby={`${hintId}-hours`} />
                     </label>
+
                     <small id={`${hintId}-hours`}>{t('Freitext ist möglich. Übernommene Sonderregeln bitte vollständig erhalten.')}</small>
                     <OpeningHours value={openingHours} />
                     {openingHours && hours?.source === 'osm' && <small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t('Öffnungszeiten laut OpenStreetMap')}</a></small>}
-                    <label>{t('Website (optional)')}<input type="url" value={website} onChange={e => setWebsite(e.target.value)} placeholder="https://..." /></label>
-                    <label>{t('Unsere Notizen')}<textarea value={notes} onChange={e => setNotes(e.target.value)} rows={4} placeholder={t('Wie war der Ort? Was hat uns gefallen oder nicht gefallen?')} /></label>
+
+                    <div className="website-section">
+
+                        {/^https?:\/\//i.test(website.trim()) && !websiteEditorOpen && (
+                            <p className="website-display">
+                                <strong>{t("Website")}:</strong>{' '}
+
+                                <a
+                                    href={website.trim()}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    {t("Website öffnen")}
+                                </a>
+                            </p>
+                        )}
+
+                        <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => setWebsiteEditorOpen(open => !open)}
+                            aria-expanded={websiteEditorOpen}
+                            aria-controls={`${hintId}-website-editor`}
+                        >
+                            {t(website ? "Website bearbeiten" : "Website hinzufügen")}
+                        </button>
+
+                        {websiteEditorOpen && (
+                            <div id={`${hintId}-website-editor`}>
+                                <label>
+                                    {t("Website")}
+
+                                    <input
+                                        type="url"
+                                        value={website}
+                                        onChange={e => setWebsite(e.target.value)}
+                                        placeholder="https://..."
+                                    />
+                                </label>
+                            </div>
+                        )}
+
+                    </div>
+
+                    <label>
+                        {t("Was sollten andere über diesen Ort wissen?")}
+
+                        <textarea
+                            value={notes}
+                            onChange={e => setNotes(e.target.value)}
+                            rows={4}
+                            placeholder={t("Was hat dir gefallen? Gibt es etwas Besonderes, das man wissen sollte?")}
+                        />
+                    </label>
+
                 </div>
-                <details className="extra-fields"><summary>{t('Weitere Angaben (optional)')}</summary>
-                    <label>{t('Adresse (optional)')}<input value={address} onChange={e => setAddress(e.target.value)} placeholder={t('Straße, Hausnummer, Postleitzahl')} /></label>
-                    {showSmoking && !isBarOrPub && smokingField}                </details>
+
+
                 </fieldset>
                 <div className="form-actions">
                     {saveAttempted && missing.length > 0 && <div id={`${hintId}-missing`} className="validation-summary" role="alert">
