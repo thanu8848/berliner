@@ -64,6 +64,10 @@ export function createPlacePopup(
                 details.push(t("Wenige Sitzplätze"))
             }
 
+            if (place.seating.capacity === 'some') {
+                details.push(t("Einige Sitzplätze"))
+            }
+
             if (place.seating.capacity === 'many') {
                 details.push(t("Viele Sitzplätze"))
             }
@@ -81,7 +85,15 @@ export function createPlacePopup(
             }
 
             if (place.seating.space === 'cramped') {
-                details.push(t("Eng"))
+                details.push(t("Eher eng"))
+            }
+
+            if (place.seating.space === 'normal') {
+                details.push(t("Normal"))
+            }
+
+            if (place.seating.space === 'spacious') {
+                details.push(t("Geräumig"))
             }
 
             if (details.length > 0) {

@@ -36,6 +36,11 @@
   "Anzahl der Sitzplätze": "Anzahl der Sitzplätze",
   "Wenige": "Wenige",
   "Viele": "Viele",
+  "Einige": "Einige",
+  "Platzangebot": "Platzangebot",
+  "Eher eng": "Eher eng",
+  "Normal": "Normal",
+  "Geräumig": "Geräumig",
   "Weitere Informationen": "Weitere Informationen",
   "Google-Maps-Link (optional)": "Google-Maps-Link (optional)",
   "Website (optional)": "Website (optional)",
@@ -259,5 +264,6 @@
   "Hausadresse lokalisiert; der Eingang kann abweichen.": "Hausadresse lokalisiert; der Eingang kann abweichen.",
   "Ortsteil ändern": "Ortsteil ändern",
   "Ort wechseln? Name, Kategorie, Adresse und Standort werden ersetzt. Eigene Ergänzungen bleiben erhalten.": "Ort wechseln? Name, Kategorie, Adresse und Standort werden ersetzt. Eigene Ergänzungen bleiben erhalten.",
-  "Datenquellen": "Datenquellen"
+  "Datenquellen": "Datenquellen",
+  "Einige Sitzplätze": "Einige Sitzplätze"
 }
