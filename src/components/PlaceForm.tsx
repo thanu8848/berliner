@@ -80,7 +80,9 @@ function PlaceForm({
     const [step, setStep] = useState(editingPlace ? 2 : 1)
     const stepHeading = useRef<HTMLHeadingElement>(null)
     useEffect(() => { stepHeading.current?.focus() }, [step])
-    const [smokingAllowed, setSmokingAllowed] = useState(editingPlace?.smokingAllowed ?? false)
+    const [smokingAllowed, setSmokingAllowed] = useState<boolean | undefined>(
+        editingPlace?.smokingAllowed
+    )
     const [selectedOsmId, setSelectedOsmId] = useState(editingPlace?.osmId ?? osmSuggestion?.osmId)
     const [hoursDraft, setHoursDraft] = useState<HoursDraft | null>(() => editingPlace
         ? { value: editingPlace.openingHours ?? '', source: editingPlace.openingHoursSource, manual: true }
@@ -320,6 +322,36 @@ function PlaceForm({
         // Parent closes the editor only after a successful save.
     }
 
+    const smokingField = (
+        <label>
+            {t("Rauchen erlaubt")}
+
+            <select
+                value={
+                    smokingAllowed === undefined
+                        ? 'unknown'
+                        : smokingAllowed
+                            ? 'yes'
+                            : 'no'
+                }
+                onChange={e => {
+                    const value = e.target.value
+
+                    setSmokingAllowed(
+                        value === 'unknown'
+                            ? undefined
+                            : value === 'yes'
+                    )
+                }}
+            >
+                <option value="unknown">{t("Unbekannt")}</option>
+                <option value="yes">{t("Ja")}</option>
+                <option value="no">{t("Nein")}</option>
+            </select>
+        </label>
+    )
+
+
     return (
         <div className="place-form">
             <form
@@ -461,6 +493,7 @@ function PlaceForm({
                         {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
                     </select></label>
                     <label>{t('Küche / Angebot')}<input value={cuisine} onChange={e => setCuisine(e.target.value)} placeholder={t('z. B. Döner, Vietnamesisch')} /></label>
+                    {(category === 'bar' || category === 'kneipe') && smokingField}
                     <label>{t('Sitzmöglichkeiten')}<select value={seating} onChange={e => setSeating(e.target.value as Seating)}>
                         <option value="unknown">{t('Unbekannt')}</option><option value="yes">{t('Ja')}</option><option value="no">{t('Nein')}</option>
                     </select></label>
