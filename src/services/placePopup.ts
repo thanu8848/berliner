@@ -80,7 +80,7 @@ export function createPlacePopup(
                 details.push(t("Gemütlich"))
             }
 
-            if (place.seating.cramped) {
+            if (place.seating.space === 'cramped') {
                 details.push(t("Eng"))
             }
 

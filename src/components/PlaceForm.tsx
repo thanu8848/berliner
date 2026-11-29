@@ -29,7 +29,8 @@ import type {
     PlaceCategory,
     PlaceStatus,
     Seating,
-    SeatingCapacity
+    SeatingCapacity,
+    SeatingSpace
 } from '../types/place'
 
 // Informationen, die App.tsx an das Formular übergibt
@@ -160,8 +161,8 @@ function PlaceForm({
         editingPlace?.seating?.cozy ?? false
     )
 
-    const [cramped, setCramped] = useState(
-        editingPlace?.seating?.cramped ?? false
+    const [space, setSpace] = useState<SeatingSpace>(
+        editingPlace?.seating?.space ?? 'unknown'
     )
 
     // The parent owns coordinates, so returning to the map never remounts this form.
@@ -303,7 +304,7 @@ function PlaceForm({
                     indoor: indoor || undefined,
                     outdoor: outdoor || undefined,
                     cozy: cozy || undefined,
-                    cramped: cramped || undefined
+                    space
                 })
             }
         }
@@ -463,8 +464,8 @@ function PlaceForm({
                     <label>{t('Sitzmöglichkeiten')}<select value={seating} onChange={e => setSeating(e.target.value as Seating)}>
                         <option value="unknown">{t('Unbekannt')}</option><option value="yes">{t('Ja')}</option><option value="no">{t('Nein')}</option>
                     </select></label>
-                {seating === 'yes' && (
-                    <details className="seating-details"><summary>{t("Sitzdetails (optional)")}</summary>
+                    {seating === 'yes' && (
+                        <div className="seating-details">
 
                         <label>
                             {t("Anzahl der Sitzplätze")}
@@ -478,6 +479,7 @@ function PlaceForm({
                             >
                                 <option value="unknown">{t("Unbekannt")}</option>
                                 <option value="few">{t("Wenige")}</option>
+                                <option value="some">{t("Einige")}</option>
                                 <option value="many">{t("Viele")}</option>
                             </select>
                         </label>
@@ -518,18 +520,23 @@ function PlaceForm({
                             </label>
 
                             <label>
-                                <input
-                                    type="checkbox"
-                                    checked={cramped}
+                                {t("Platzangebot")}
+
+                                <select
+                                    value={space}
                                     onChange={e =>
-                                        setCramped(e.target.checked)
+                                        setSpace(e.target.value as SeatingSpace)
                                     }
-                                />
-                                {t("Eng")}
+                                >
+                                    <option value="unknown">{t("Unbekannt")}</option>
+                                    <option value="cramped">{t("Eher eng")}</option>
+                                    <option value="normal">{t("Normal")}</option>
+                                    <option value="spacious">{t("Geräumig")}</option>
+                                </select>
                             </label>
 
                         </div>
-                    </details>
+                    </div>
                 )}
 
 

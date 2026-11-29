@@ -20,7 +20,15 @@ export type Seating =
 
 export type SeatingCapacity =
     | 'few'
+    | 'some'
     | 'many'
+    | 'unknown'
+
+
+export type SeatingSpace =
+    | 'cramped'
+    | 'normal'
+    | 'spacious'
     | 'unknown'
 
 export interface SeatingDetails {
@@ -29,7 +37,7 @@ export interface SeatingDetails {
     indoor?: boolean
     outdoor?: boolean
     cozy?: boolean
-    cramped?: boolean
+    space?: SeatingSpace
 }
 
 
