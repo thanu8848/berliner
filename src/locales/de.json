@@ -253,5 +253,11 @@
   "Donnerstag": "Donnerstag",
   "Freitag": "Freitag",
   "Samstag": "Samstag",
-  "Sonntag": "Sonntag"
+  "Sonntag": "Sonntag",
+  "Ortsteil: {{name}}": "Ortsteil: {{name}}",
+  "✓ Standort übernommen": "✓ Standort übernommen",
+  "Hausadresse lokalisiert; der Eingang kann abweichen.": "Hausadresse lokalisiert; der Eingang kann abweichen.",
+  "Ortsteil ändern": "Ortsteil ändern",
+  "Ort wechseln? Name, Kategorie, Adresse und Standort werden ersetzt. Eigene Ergänzungen bleiben erhalten.": "Ort wechseln? Name, Kategorie, Adresse und Standort werden ersetzt. Eigene Ergänzungen bleiben erhalten.",
+  "Datenquellen": "Datenquellen"
 }

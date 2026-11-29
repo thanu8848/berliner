@@ -1,7 +1,7 @@
 import { compactAddress } from '../services/compactAddress'
 import { loadCatalog } from '../services/catalog'
 import type { Catalog } from '../services/catalog'
-import { applyOpeningHours, openingHoursMatch } from '../services/openingHours'
+import { applyOpeningHours, reliableBusinessMatch } from '../services/openingHours'
 import type { HoursDraft } from '../services/openingHours'
 import OpeningHours from './OpeningHours'
 import { shouldAutoLookup } from '../services/importLocationSuggestion'
@@ -53,7 +53,7 @@ interface PlaceFormProps {
     googlePlaceName: string | null
     googleAddress: string
     onPickLocation: () => void
-    onChooseLocation: (location: { latitude: number; longitude: number }) => void
+    onChooseLocation: (location: { latitude: number; longitude: number }, replace?: boolean) => void
 }
 
 function PlaceForm({
@@ -84,12 +84,16 @@ function PlaceForm({
     const [hoursDraft, setHoursDraft] = useState<HoursDraft | null>(() => editingPlace
         ? { value: editingPlace.openingHours ?? '', source: editingPlace.openingHoursSource, manual: true }
         : applyOpeningHours(null, osmSuggestion?.openingHours))
+    const [catalogFinished, setCatalogFinished] = useState(false)
+    const [neighborhoodOpen, setNeighborhoodOpen] = useState(false)
+    const [houseLocation, setHouseLocation] = useState<{ latitude: number; longitude: number } | null>(null)
     const [hoursCatalog, setHoursCatalog] = useState<Catalog>()
     useEffect(() => {
         if (!active || !googleMapsSuggestion || editingPlace) return
         const controller = new AbortController()
         loadCatalog(controller.signal).then(data => { if (!controller.signal.aborted) setHoursCatalog(data) })
-            .catch(() => { /* Optional enrichment: manual entry remains available. */ })
+            .catch(() => { /* Address fallback remains available. */ })
+            .finally(() => { if (!controller.signal.aborted) setCatalogFinished(true) })
         return () => controller.abort()
     }, [active, googleMapsSuggestion, editingPlace])
 
@@ -101,27 +105,26 @@ function PlaceForm({
         ''
     )
 
-    const [category, setCategory] = useState<PlaceCategory>(
+    const [categoryInput, setCategory] = useState<PlaceCategory>(
         editingPlace?.category ?? osmSuggestion?.category ?? 'restaurant'
     )
 
     const [categoryChosen, setCategoryChosen] = useState(Boolean(editingPlace || osmSuggestion))
     const [searchOpen, setSearchOpen] = useState(false)
+    const addressEdited = useRef(false)
     const [address, setAddress] = useState(editingPlace?.address ?? osmSuggestion?.address ?? googleAddress)
-    const [enriched, setEnriched] = useState(false)
-    const [automaticallyLocated, setAutomaticallyLocated] = useState(false)
 
 
-    const [cuisine, setCuisine] = useState(
-        editingPlace?.cuisine?.join(', ') ?? osmSuggestion?.cuisine?.join(', ') ?? ''
+    const [cuisineInput, setCuisine] = useState<string | null>(
+        editingPlace?.cuisine?.join(', ') ?? osmSuggestion?.cuisine?.join(', ') ?? null
     )
 
     const [neighborhoodInput, setNeighborhoodInput] = useState<string | null>(
-        editingPlace?.neighborhood ?? (osmSuggestion?.neighborhood && getDistrictForNeighborhood(osmSuggestion.neighborhood) ? osmSuggestion.neighborhood : null)
+        editingPlace?.neighborhood ?? null
     )
 
-    const [website, setWebsite] = useState(
-        editingPlace?.website ?? osmSuggestion?.website ?? ''
+    const [websiteInput, setWebsite] = useState<string | null>(
+        editingPlace?.website ?? osmSuggestion?.website ?? null
     )
 
 
@@ -163,10 +166,20 @@ function PlaceForm({
 
     // The parent owns coordinates, so returning to the map never remounts this form.
     const formLocation = validLocation(selectedLocation) ? selectedLocation : null
-    const [catalogBusy, setCatalogBusy] = useState(true)
     const [saveAttempted, setSaveAttempted] = useState(false)
     const [addressSearch, setAddressSearch] = useState<{ address: string; busy: boolean } | null>(null)
-    const autoAddress = Boolean(googleMapsSuggestion) && shouldAutoLookup(googleAddress, address, Boolean(formLocation))
+    const businessMatch = hoursCatalog && !editingPlace ? reliableBusinessMatch(hoursCatalog.places, name, address, formLocation, categoryChosen ? categoryInput : undefined) : null
+    const category = categoryChosen ? categoryInput : businessMatch?.category ?? categoryInput
+    const website = websiteInput ?? businessMatch?.website ?? ''
+    const cuisine = cuisineInput ?? businessMatch?.cuisine.join(', ') ?? ''
+    const catalogPending = Boolean(googleMapsSuggestion) && !editingPlace && !catalogFinished
+    const autoAddress = Boolean(googleMapsSuggestion) && !catalogPending && !businessMatch && shouldAutoLookup(googleAddress, address, Boolean(formLocation))
+    useEffect(() => {
+        if (active && businessMatch?.address && !addressEdited.current) setAddress(current => current || businessMatch.address!)
+        if (active && !searchOpen && !formLocation && businessMatch) {
+            onChooseLocation({ latitude: businessMatch.latitude, longitude: businessMatch.longitude })
+        }
+    }, [active, searchOpen, formLocation, businessMatch, onChooseLocation])
     const [boundaries, setBoundaries] = useState<Boundary[]>()
     const [boundaryError, setBoundaryError] = useState(false)
     const hasLocation = Boolean(formLocation)
@@ -177,7 +190,7 @@ function PlaceForm({
             .catch(() => { if (!cancelled) setBoundaryError(true) })
         return () => { cancelled = true }
     }, [hasLocation])
-    const resolving = active && ((!searchOpen && !enriched && !hasLocation && (autoAddress ? addressSearch?.address !== address || addressSearch.busy : Boolean(googleMapsSuggestion) && catalogBusy)) || (hasLocation && !boundaries && !boundaryError))
+    const resolving = active && ((!searchOpen && !hasLocation && (catalogPending || Boolean(businessMatch) || (addressSearch?.address === address && addressSearch.busy) || (autoAddress && (addressSearch?.address !== address || addressSearch.busy)))) || (hasLocation && !boundaries && !boundaryError))
     const showErrors = saveAttempted || !resolving
     const detected = boundaries && formLocation ? locateNeighborhood(boundaries, formLocation) : null
     const automaticNeighborhood = detected && !detected.uncertain ? detected.name : null
@@ -185,23 +198,21 @@ function PlaceForm({
     const setNeighborhood = (value: string | ((current: string) => string)) => setNeighborhoodInput(typeof value === 'function' ? value(neighborhood) : value)
     const { district, missing } = placeRequirements(name, neighborhood, formLocation, editingPlace?.district)
 
-    const hoursMatch = hoursCatalog && !editingPlace ? openingHoursMatch(hoursCatalog.places, name, address, formLocation, categoryChosen ? category : undefined) : null
-    const hours = hoursDraft ?? applyOpeningHours(null, hoursMatch?.openingHours)
+    const hours = hoursDraft ?? applyOpeningHours(null, businessMatch?.openingHours)
     const openingHours = hours?.value ?? ''
 
     function enrichFromCatalog(place: OsmPlace) {
+        const changing = Boolean(name.trim()) && !reliableBusinessMatch([place], name, address, formLocation)
+        if (changing && !window.confirm(t('Ort wechseln? Name, Kategorie, Adresse und Standort werden ersetzt. Eigene Ergänzungen bleiben erhalten.'))) return
         setSelectedOsmId(place.osmId)
-        setHoursDraft(current => applyOpeningHours(current, place.openingHours))
-        setName(current => current.trim() ? current : place.name)
-        setAddress(current => current.trim() ? current : place.address ?? '')
-        setCuisine(current => current.trim() ? current : place.cuisine.join(', '))
-        setWebsite(current => current.trim() ? current : place.website ?? '')
-        if (!neighborhood && place.neighborhood && getDistrictForNeighborhood(place.neighborhood)) {
-            setNeighborhoodInput(current => current ?? place.neighborhood!)
-        }
-        if (!categoryChosen) { setCategory(place.category); setCategoryChosen(true) }
-        if (!formLocation) onChooseLocation({ latitude: place.latitude, longitude: place.longitude })
-        setEnriched(true)
+        setHoursDraft(current => current?.manual ? current : applyOpeningHours(changing ? null : current, place.openingHours))
+        setName(current => changing || !current.trim() ? place.name : current)
+        setAddress(current => changing || !current.trim() ? place.address ?? '' : current)
+        setCuisine(current => current ?? place.cuisine.join(', '))
+        setWebsite(current => current ?? place.website ?? '')
+        if (!categoryChosen || changing) { setCategory(place.category); setCategoryChosen(true) }
+        if (!formLocation || changing) onChooseLocation({ latitude: place.latitude, longitude: place.longitude }, changing)
+        setHouseLocation(null)
         setSearchOpen(false)
     }
 
@@ -242,7 +253,13 @@ function PlaceForm({
             setStep(1)
             return
         }
-        if (step === 1) { setStep(2); setSaveAttempted(false); return }
+        if (step === 1) {
+            // Keep accepted catalogue details stable during later map corrections.
+            setWebsite(website); setCuisine(cuisine)
+            setCategory(category); setCategoryChosen(true)
+            setHoursDraft(current => current ?? hours)
+            setStep(2); setSaveAttempted(false); return
+        }
         if (showDuplicates) return
 
         // Datensatz erstellen oder vorhandenen aktualisieren
@@ -265,7 +282,7 @@ function PlaceForm({
             district,
             neighborhood: neighborhood || undefined,
             address: address.trim() || undefined,
-            osmId: selectedOsmId,
+            osmId: selectedOsmId ?? businessMatch?.osmId,
             openingHours: openingHours.trim() ? openingHours : undefined,
             openingHoursSource: openingHours.trim() ? hours?.source : undefined,
             smokingAllowed,
@@ -377,23 +394,25 @@ function PlaceForm({
 
 
                 <section className="enrichment">
-                {formLocation && <>
-                <div className="location-summary" aria-describedby={!formLocation && showErrors ? `${hintId}-location` : undefined}>
-                    <span>{googleMapsSuggestion && formLocation ? <><strong>{name}</strong>{address && <span>{address}</span>}{neighborhood && <span>{neighborhood}</span>}</> : t(resolving ? 'Standort wird ermittelt …' : formLocation ? 'Standort ausgewählt' : 'Noch kein Standort ausgewählt')}</span>
-                    <button type="button" onClick={onPickLocation}>{t(formLocation ? 'Standort ändern' : 'Standort auf Karte auswählen')}</button>
-                    {!formLocation && showErrors && <p id={`${hintId}-location`} className="field-hint" role="status">{t('Der Standort fehlt noch. Bitte wähle den Ort auf der Karte oder über die Suche.')}</p>}
-                </div>
-                </>}
-
-                    {!searchOpen && !enriched && !formLocation && googleMapsSuggestion && active && !autoAddress && <PlaceSearch automatic onSearchingChange={setCatalogBusy} fallback={<AddressSearch key={address} address={address} name={name} onPreview={onPreviewAddress} />} name={name} address={address} location={formLocation} onSelect={enrichFromCatalog} />}
-                    {!searchOpen && !enriched && autoAddress && active && <AddressSearch key={address} automatic onSearchingChange={busy => setAddressSearch({ address, busy })} address={address} name={name} onPreview={onPreviewAddress} onAutoAccept={place => {
+                    {formLocation && <div className="location-confirmed">
+                        <strong>{name}</strong>
+                        {address && <span>{compactAddress(address)}</span>}
+                        {neighborhood && <span>{t('Ortsteil: {{name}}', { name: neighborhood })}</span>}
+                        <small className="location-success" role="status">{t('✓ Standort übernommen')}</small>
+                        {houseLocation?.latitude === formLocation.latitude && houseLocation.longitude === formLocation.longitude && <small>{t('Hausadresse lokalisiert; der Eingang kann abweichen.')}</small>}
+                        <div className="location-corrections">
+                            <button type="button" onClick={onPickLocation}>{t('Standort ändern')}</button>
+                            {neighborhood && <button type="button" onClick={() => setNeighborhoodOpen(open => !open)} aria-expanded={neighborhoodOpen}>{t('Ortsteil ändern')}</button>}
+                        </div>
+                    </div>}
+                    {!formLocation && catalogPending && !searchOpen && <p role="status">{t('Passende Orte werden gesucht …')}</p>}
+                    {!searchOpen && autoAddress && active && <AddressSearch key={address} automatic onSearchingChange={busy => setAddressSearch({ address, busy })} address={address} name={name} onPreview={onPreviewAddress} onAutoAccept={place => {
                         if (active && !formLocation && shouldAutoLookup(googleAddress, address, false)) {
-                            setAutomaticallyLocated(true)
-                            setEnriched(true)
+                            setHouseLocation({ latitude: place.latitude, longitude: place.longitude })
                             onChooseLocation({ latitude: place.latitude, longitude: place.longitude })
                         }
                     }} />}
-                    {enriched && !automaticallyLocated && <p role="status">{t('Fehlende Angaben ergänzt. Bitte prüfe die Angaben.')}</p>}
+                    {!searchOpen && !formLocation && !catalogPending && !businessMatch && !autoAddress && googleMapsSuggestion && active && <PlaceSearch automatic fallback={<AddressSearch key={address} address={address} name={name} onSearchingChange={busy => setAddressSearch({ address, busy })} onPreview={onPreviewAddress} />} name={name} address={address} location={formLocation} onSelect={enrichFromCatalog} />}
                     <button className="place-search-toggle" type="button" aria-expanded={searchOpen} aria-controls={`${hintId}-manual-search`} onClick={() => setSearchOpen(open => !open)}>
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
                         <span><strong>{t('Ort suchen')}</strong><small>{t('Nach einem anderen Ort oder einer Adresse suchen')}</small></span>
@@ -402,15 +421,15 @@ function PlaceForm({
                     <div id={`${hintId}-manual-search`} hidden={!searchOpen}>{searchOpen && active && <PlaceSearch name={name} location={formLocation} category={categoryChosen ? category : undefined} onSelect={enrichFromCatalog} />}</div>
                 </section>
 
-                    <NeighborhoodInput
+                    {(neighborhoodOpen || (!neighborhood && !resolving) || (saveAttempted && !getDistrictForNeighborhood(neighborhood))) && <NeighborhoodInput
                         required={!editingPlace?.district}
                         showValidation={showErrors}
                         value={neighborhood}
                         onChange={setNeighborhood}
-                    />
+                    />}
 
                 </div>
-                {formLocation && (!detected || detected.uncertain || neighborhood !== detected.name) && <small className="neighborhood-detection" role="status">
+                {formLocation && (neighborhoodOpen || !neighborhood) && (!detected || detected.uncertain || neighborhood !== detected.name) && <small className="neighborhood-detection" role="status">
                     {boundaryError ? t('Ortsteil konnte nicht automatisch bestimmt werden. Bitte wähle ihn selbst aus.')
                         : !detected ? t('Ortsteil wird ermittelt …')
                         : detected.uncertain ? t('Standort nahe einer Grenze oder nicht eindeutig zuordenbar. Bitte prüfe den Ortsteil.')
@@ -422,16 +441,13 @@ function PlaceForm({
 
 
 
-                {!formLocation && <>
-                <div className="location-summary" aria-describedby={!formLocation && showErrors ? `${hintId}-location` : undefined}>
-                    <span>{googleMapsSuggestion && formLocation ? <><strong>{name}</strong>{address && <span>{address}</span>}{neighborhood && <span>{neighborhood}</span>}</> : t(resolving ? 'Standort wird ermittelt …' : formLocation ? 'Standort ausgewählt' : 'Noch kein Standort ausgewählt')}</span>
-                    <button type="button" onClick={onPickLocation}>{t(formLocation ? 'Standort ändern' : 'Standort auf Karte auswählen')}</button>
-                    {!formLocation && showErrors && <p id={`${hintId}-location`} className="field-hint" role="status">{t('Der Standort fehlt noch. Bitte wähle den Ort auf der Karte oder über die Suche.')}</p>}
-                </div>
-                </>}
-                <details className="extra-fields"><summary>{t('Adresse korrigieren')}</summary>
-                    <label>{t('Adresse (optional)')}<input value={address} onChange={event => setAddress(event.target.value)} placeholder={t('Straße, Hausnummer, Postleitzahl')} /></label>
-                </details>
+                {!formLocation && !resolving && <div className="location-needed">
+                    <button type="button" onClick={onPickLocation}>{t('Standort auf Karte auswählen')}</button>
+                    {showErrors && <p id={`${hintId}-location`} className="field-hint" role="status">{t('Der Standort fehlt noch. Bitte wähle den Ort auf der Karte oder über die Suche.')}</p>}
+                </div>}
+                {!formLocation && <details className="extra-fields"><summary>{t('Adresse korrigieren')}</summary>
+                    <label>{t('Adresse (optional)')}<input value={address} onChange={event => { addressEdited.current = true; setAddress(event.target.value) }} placeholder={t('Straße, Hausnummer, Postleitzahl')} /></label>
+                </details>}
                 </fieldset>
                 <fieldset className="form-step" hidden={step !== 2} disabled={step !== 2}>
                 <legend className="sr-only">{t('Angaben ergänzen')}</legend>
@@ -543,6 +559,10 @@ function PlaceForm({
                     <button type="button" className="cancel-edit-button" onClick={editingPlace ? onCancelEdit : onCancelNew}>{t('Abbrechen')}</button>
                 </div>
 
+                {step === 1 && formLocation && <details className="search-info"><summary>{t('Datenquellen')}</summary>
+                    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>
+                    {' · '}<a href="https://gdi.berlin.de/view/alkis_ortsteile" target="_blank" rel="noreferrer">Geoportal Berlin (ALKIS)</a>
+                </details>}
             </form>
         </div>
     )

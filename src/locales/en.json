@@ -253,5 +253,11 @@
   "Donnerstag": "Thursday",
   "Freitag": "Friday",
   "Samstag": "Saturday",
-  "Sonntag": "Sunday"
+  "Sonntag": "Sunday",
+  "Ortsteil: {{name}}": "Neighbourhood: {{name}}",
+  "✓ Standort übernommen": "✓ Location selected",
+  "Hausadresse lokalisiert; der Eingang kann abweichen.": "Building address located; the entrance may be elsewhere.",
+  "Ortsteil ändern": "Change neighbourhood",
+  "Ort wechseln? Name, Kategorie, Adresse und Standort werden ersetzt. Eigene Ergänzungen bleiben erhalten.": "Change place? Name, category, address and location will be replaced. Your own details will be kept.",
+  "Datenquellen": "Data sources"
 }

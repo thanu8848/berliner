@@ -193,14 +193,14 @@ export default function App() {
             </section>}
             {draft && <div hidden={screen !== 'form'}>
                 {storageError && <p role="alert">{t('Speichern im Browser fehlgeschlagen. Bitte sichere deine Eingaben, bevor du die Seite schließt.')}</p>}
-                {importMessage && !draft.location && <p className="import-hint" role="status">{t(importMessage)}</p>}
+
                 <PlaceForm onPreviewAddress={(place, name) => {
                     if (draft.location) return
                     setAddressPreview({ ...place, name }); setPicking(false); setPanelOpen(false)
                 }} active={panelOpen && screen === 'form'} key={draft.key} selectedLocation={draft.location} editingPlace={draft.editing} osmSuggestion={draft.suggestion}
                     googleMapsSuggestion={draft.googleUrl} googlePlaceName={draft.name} googleAddress={draft.address}
                     allPlaces={allPlaces} onEditExisting={openExisting} onCancelNew={finishDraft} onAddPlace={addPlace}
-                    onUpdatePlace={updatePlace} onCancelEdit={finishDraft} onPickLocation={startPicking} onChooseLocation={location => setDraft(current => current ? { ...current, location: current.location ?? location } : current)} />
+                    onUpdatePlace={updatePlace} onCancelEdit={finishDraft} onPickLocation={startPicking} onChooseLocation={(location, replace) => setDraft(current => current ? { ...current, location: replace ? location : current.location ?? location } : current)} />
             </div>}
         </EditorPanel>
     </main>

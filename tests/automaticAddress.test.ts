@@ -58,11 +58,11 @@ test('new import cancels old request and never reuses the other address result',
     } finally {globalThis.fetch=previous}
 })
 
-test('automatic acceptance requires verified complete address and a single exact coordinate pair', () => {
+test('automatic acceptance requires verified complete address and spatially consistent house coordinates', () => {
     const verified = { ...exact, verifiedAddress: 'Marienburger Straße 29, 10405 Berlin' }
     assert.deepEqual(automaticLocation([verified],address),verified)
     assert.deepEqual(automaticLocation([verified,{...verified,address:'Different business in the same building'}],address),verified)
-    for(const results of [[],[exact],[{...verified,approximate:true}],[{...verified,verifiedAddress:'Marienburger Straße 30, 10405 Berlin'}],[verified,{...verified,longitude:verified.longitude+.00001}],[verified,{...verified,approximate:true}],[{...verified,latitude:NaN}]]) {
+    for(const results of [[],[exact],[{...verified,approximate:true}],[{...verified,verifiedAddress:'Marienburger Straße 30, 10405 Berlin'}],[verified,{...verified,longitude:verified.longitude+.01}],[verified,{...verified,approximate:true}],[{...verified,latitude:NaN}]]) {
         assert.equal(automaticLocation(results,address),null)
     }
 })

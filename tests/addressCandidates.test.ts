@@ -10,7 +10,7 @@ test('candidate display merges only verified identical location and business des
  assert.equal(groupAddressCandidates([{...a,approximate:true},{...a,approximate:true}]).length,2)
 })
 test('display grouping does not weaken automatic coordinate acceptance', () => {
- const others = [a, {...a, latitude:52.5337}]
+ const others = [a, {...a, latitude:52.5357}]
  assert.equal(automaticLocation(others,a.verifiedAddress),null)
  assert.equal(automaticLocation(groupAddressCandidates(others),a.verifiedAddress),null)
  assert.deepEqual(automaticLocation([a,{...a}],a.verifiedAddress),a)

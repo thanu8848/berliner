@@ -159,3 +159,12 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: #195f4e; }
 .opening-hours-week dd { margin: 0; text-align: right; }
 .opening-hours-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .seating-details > label { margin: 10px 0; }
+
+.location-confirmed { display: grid; gap: 5px; padding: 8px 0; overflow-wrap: anywhere; }
+.location-success { color: #195f4e; font-weight: 600; }
+.location-corrections { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.location-corrections button { min-height: 44px; font-size: .875rem; }
+.location-needed { margin-top: 12px; }
+.location-needed p { font-size: .875rem; }
+.form-step .form-grid { grid-template-columns: minmax(0,1fr); }
+.editor-scroll { overflow-wrap: anywhere; overscroll-behavior: contain; }

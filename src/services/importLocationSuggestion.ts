@@ -1,3 +1,4 @@
+import { distanceInMeters } from './placeDuplicates'
 import type { AddressLocation } from './addressLookup'
 import { berlinAddress, insideBerlin } from './addressLookup'
 import type { Boundary } from './neighborhoodBoundaries'
@@ -12,8 +13,8 @@ export function suggestedNeighborhood(results: AddressLocation[], boundaries: Bo
     return result.uncertain ? null : result.name
 }
 
-// Do not infer building identity from proximity, labels, or a shared street address.
-// Only byte-identical coordinates with a server-verified complete address may merge.
+// Accept only a verified complete address with spatially consistent results.
+// This chooses a house location, never a business identity or its metadata.
 export function automaticLocation(results: AddressLocation[], requestedAddress: string): AddressLocation | null {
     const address = berlinAddress(requestedAddress)?.toLocaleLowerCase('de-DE')
     if (!address || !results.length) return null
@@ -21,7 +22,7 @@ export function automaticLocation(results: AddressLocation[], requestedAddress: 
         && typeof place.verifiedAddress === 'string'
         && berlinAddress(place.verifiedAddress)?.toLocaleLowerCase('de-DE') === address)) return null
     const first = results[0]
-    return results.every(place => place.latitude === first.latitude && place.longitude === first.longitude) ? first : null
+    return results.every(a => results.every(b => distanceInMeters(a, b) <= 30)) ? first : null
 }
 
 export function groupAddressCandidates(results: AddressLocation[]): AddressLocation[] {

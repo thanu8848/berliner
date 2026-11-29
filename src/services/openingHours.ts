@@ -4,7 +4,7 @@ import { matchImportedPlace } from './catalog'
 import { normalizePlaceName, distanceInMeters } from './placeDuplicates'
 
 // Automatic enrichment requires a unique business, not just a shared building.
-export function openingHoursMatch(places: OsmPlace[], name: string, address: string,
+export function reliableBusinessMatch(places: OsmPlace[], name: string, address: string,
     location?: { latitude: number; longitude: number } | null, category?: PlaceCategory): OsmPlace | null {
     const matches = matchImportedPlace(places, name, address, location)
     if (matches.length !== 1) return null
@@ -15,7 +15,7 @@ export function openingHoursMatch(places: OsmPlace[], name: string, address: str
     if (!identity(name) || identity(name) !== identity(place.name)) return null
     // Without address evidence, nearby is not sufficient for an automatic association.
     if (!/\S+\s+\d+[a-z]?(?:[-/]\d+[a-z]?)?(?:,|$)/i.test(address) && (!location || distanceInMeters(location, place) > 25)) return null
-    return place.openingHours?.trim() ? place : null
+    return place
 }
 
 export interface HoursDraft { value: string; source?: 'osm'; manual: boolean }
@@ -50,4 +50,9 @@ export function weeklyHours(value: string): Array<{ day: string; hours: string }
         }
     }
     return days.filter(day => found.has(day)).map(day => ({ day, hours: found.get(day)! }))
+}
+
+export function openingHoursMatch(...args: Parameters<typeof reliableBusinessMatch>): OsmPlace | null {
+    const place = reliableBusinessMatch(...args)
+    return place?.openingHours?.trim() ? place : null
 }
