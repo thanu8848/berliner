@@ -104,6 +104,22 @@ export function createPlacePopup(
         }
     }
 
+    // Rauchregelung
+    if (place.smokingPolicy) {
+        const smokingLabels = {
+            indoor: t("Raucherlokal"),
+            separate: t("Separater Raucherbereich"),
+            none: t("Innen rauchfrei")
+        }
+
+        const smoking = document.createElement('p')
+
+        smoking.textContent =
+            `${t("Rauchen im Lokal")}: ${smokingLabels[place.smokingPolicy]}`
+
+        content.append(smoking)
+    }
+
     // Notizen
     if (place.notes) {
         const notes = document.createElement('p')

@@ -12,6 +12,10 @@ export type PlaceStatus =
     | 'empfohlen'
     | 'nicht_empfohlen'
 
+export type SmokingPolicy =
+    | 'indoor'
+    | 'separate'
+    | 'none'
 
 export type Seating =
     | 'yes'
@@ -53,6 +57,7 @@ export interface Place {
     status: PlaceStatus
 
     smokingAllowed?: boolean
+    smokingPolicy?: SmokingPolicy
     address?: string
     osmId?: string
     openingHours?: string

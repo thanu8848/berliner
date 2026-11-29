@@ -30,7 +30,8 @@ import type {
     PlaceStatus,
     Seating,
     SeatingCapacity,
-    SeatingSpace
+    SeatingSpace,
+    SmokingPolicy
 } from '../types/place'
 
 // Informationen, die App.tsx an das Formular übergibt
@@ -80,8 +81,8 @@ function PlaceForm({
     const [step, setStep] = useState(editingPlace ? 2 : 1)
     const stepHeading = useRef<HTMLHeadingElement>(null)
     useEffect(() => { stepHeading.current?.focus() }, [step])
-    const [smokingAllowed, setSmokingAllowed] = useState<boolean | undefined>(
-        editingPlace?.smokingAllowed
+    const [smokingPolicy, setSmokingPolicy] = useState<SmokingPolicy | undefined>(
+        editingPlace?.smokingPolicy
     )
     const [selectedOsmId, setSelectedOsmId] = useState(editingPlace?.osmId ?? osmSuggestion?.osmId)
     const [hoursDraft, setHoursDraft] = useState<HoursDraft | null>(() => editingPlace
@@ -173,6 +174,15 @@ function PlaceForm({
     const [addressSearch, setAddressSearch] = useState<{ address: string; busy: boolean } | null>(null)
     const businessMatch = hoursCatalog && !editingPlace ? reliableBusinessMatch(hoursCatalog.places, name, address, formLocation, categoryChosen ? categoryInput : undefined) : null
     const category = categoryChosen ? categoryInput : businessMatch?.category ?? categoryInput
+    // Rauchregelung nur bei besuchten und bewerteten Orten anzeigen
+    const showSmoking =
+        status === 'empfohlen' ||
+        status === 'nicht_empfohlen'
+
+// Bei Bars und Kneipen direkt anzeigen
+    const isBarOrPub =
+        category === 'bar' ||
+        category === 'kneipe'
     const website = websiteInput ?? businessMatch?.website ?? ''
     const cuisine = cuisineInput ?? businessMatch?.cuisine.join(', ') ?? ''
     const catalogPending = Boolean(googleMapsSuggestion) && !editingPlace && !catalogFinished
@@ -288,7 +298,7 @@ function PlaceForm({
             osmId: selectedOsmId ?? businessMatch?.osmId,
             openingHours: openingHours.trim() ? openingHours : undefined,
             openingHoursSource: openingHours.trim() ? hours?.source : undefined,
-            smokingAllowed,
+            smokingPolicy,
 
             latitude: formLocation.latitude,
             longitude: formLocation.longitude,
@@ -324,29 +334,22 @@ function PlaceForm({
 
     const smokingField = (
         <label>
-            {t("Rauchen erlaubt")}
+            {t("Rauchen im Lokal")}
 
             <select
-                value={
-                    smokingAllowed === undefined
-                        ? 'unknown'
-                        : smokingAllowed
-                            ? 'yes'
-                            : 'no'
-                }
-                onChange={e => {
-                    const value = e.target.value
-
-                    setSmokingAllowed(
-                        value === 'unknown'
-                            ? undefined
-                            : value === 'yes'
+                value={smokingPolicy ?? ''}
+                onChange={e =>
+                    setSmokingPolicy(
+                        e.target.value
+                            ? e.target.value as SmokingPolicy
+                            : undefined
                     )
-                }}
+                }
             >
-                <option value="unknown">{t("Unbekannt")}</option>
-                <option value="yes">{t("Ja")}</option>
-                <option value="no">{t("Nein")}</option>
+                <option value="">{t("Bitte auswählen (optional)")}</option>
+                <option value="indoor">{t("Raucherlokal")}</option>
+                <option value="separate">{t("Separater Raucherbereich")}</option>
+                <option value="none">{t("Innen rauchfrei")}</option>
             </select>
         </label>
     )
@@ -493,7 +496,7 @@ function PlaceForm({
                         {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
                     </select></label>
                     <label>{t('Küche / Angebot')}<input value={cuisine} onChange={e => setCuisine(e.target.value)} placeholder={t('z. B. Döner, Vietnamesisch')} /></label>
-                    {(category === 'bar' || category === 'kneipe') && smokingField}
+                    {showSmoking && isBarOrPub && smokingField}
                     <label>{t('Sitzmöglichkeiten')}<select value={seating} onChange={e => setSeating(e.target.value as Seating)}>
                         <option value="unknown">{t('Unbekannt')}</option><option value="yes">{t('Ja')}</option><option value="no">{t('Nein')}</option>
                     </select></label>
@@ -585,8 +588,7 @@ function PlaceForm({
                 </div>
                 <details className="extra-fields"><summary>{t('Weitere Angaben (optional)')}</summary>
                     <label>{t('Adresse (optional)')}<input value={address} onChange={e => setAddress(e.target.value)} placeholder={t('Straße, Hausnummer, Postleitzahl')} /></label>
-                    <label><input type="checkbox" checked={smokingAllowed} onChange={e => setSmokingAllowed(e.target.checked)} />{t('Rauchen erlaubt')}</label>
-                </details>
+                    {showSmoking && !isBarOrPub && smokingField}                </details>
                 </fieldset>
                 <div className="form-actions">
                     {saveAttempted && missing.length > 0 && <div id={`${hintId}-missing`} className="validation-summary" role="alert">
