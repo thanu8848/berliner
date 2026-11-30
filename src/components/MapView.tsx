@@ -1,3 +1,4 @@
+import type { Rating } from '../types/rating'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Map, Marker, NavigationControl, GeolocateControl, Popup, setWorkerUrl } from 'maplibre-gl'
@@ -15,6 +16,8 @@ import type { Place } from '../types/place'
 setWorkerUrl(workerUrl)
 export interface Location { latitude: number; longitude: number }
 interface Props {
+    ratings: Rating[]
+    userId: string
     places: Place[]
     selection: Location | null
     picking: boolean
@@ -96,7 +99,7 @@ export default function MapView(props: Props) {
         if (!map) return
         const updates: Array<() => void> = []
         const markers = props.places.map(place => {
-            const content = () => createPlacePopup(place, p => latest.current.onEdit(p), p => latest.current.onDelete(p))
+            const content = () => createPlacePopup(place, p => latest.current.onEdit(p), p => latest.current.onDelete(p), props.ratings, props.userId)
             const popup = new Popup({ offset: 25 }).setDOMContent(content())
             const marker = new Marker({ color: colors[place.status] }).setLngLat([place.longitude, place.latitude]).setPopup(popup).addTo(map)
             updates.push(() => popup.setDOMContent(content()))
@@ -105,7 +108,7 @@ export default function MapView(props: Props) {
         const refresh = () => updates.forEach(update => update())
         i18n.on('languageChanged', refresh)
         return () => { i18n.off('languageChanged', refresh); markers.forEach(marker => marker.remove()) }
-    }, [props.places])
+    }, [props.places, props.ratings, props.userId])
     useEffect(() => {
         const map = mapRef.current
         if (!map || !props.selection) return

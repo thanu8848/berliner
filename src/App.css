@@ -168,3 +168,14 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: #195f4e; }
 .location-needed p { font-size: .875rem; }
 .form-step .form-grid { grid-template-columns: minmax(0,1fr); }
 .editor-scroll { overflow-wrap: anywhere; overscroll-behavior: contain; }
+
+.hours-editor, .rating-editor { display: grid; gap: 10px; min-width: 0; }
+.hours-editor h4, .rating-editor h4 { margin: 4px 0; }
+.hours-day { min-width: 0; border: 1px solid #cad5cc; border-radius: 10px; padding: 10px; display: grid; gap: 10px; }
+.hours-slot { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) 44px; gap: 8px; align-items: end; }
+.hours-slot input { min-width: 0; padding: 8px; }
+.hours-copy { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 12px 0; }
+.hours-copy label { display: flex; flex-direction: row; align-items: center; }
+.editor-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rating-editor label { margin: 4px 0; }
+.maplibregl-popup-content { max-height: min(65dvh, 540px); overflow-y: auto; }

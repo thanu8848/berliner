@@ -1,3 +1,8 @@
+import { weeklyHours } from './openingHours'
+import { dayLabels, weekDays } from './weeklyEditor'
+import { aggregateRatings, latestRatings, personalAverage, ratingLabels } from './ratings'
+import { ratingKeys } from '../types/rating'
+import type { Rating } from '../types/rating'
 import i18n from '../i18n'
 import type { Place } from '../types/place'
 import { categoryLabels, statusLabels } from '../data/placeLabels'
@@ -6,7 +11,9 @@ import { categoryLabels, statusLabels } from '../data/placeLabels'
 export function createPlacePopup(
     place: Place,
     onEdit: (place: Place) => void,
-    onDelete: (place: Place) => void
+    onDelete: (place: Place) => void,
+    ratings: Rating[] = [],
+    userId = ''
 ) {
     const t = i18n.t.bind(i18n)
     const content = document.createElement('div')
@@ -130,8 +137,19 @@ export function createPlacePopup(
     if (place.openingHours) {
         const hours = document.createElement('p')
         hours.className = 'opening-hours-text'
-        hours.textContent = `${t('Öffnungszeiten')}: ${place.openingHours}`
+        const rows = weeklyHours(place.openingHours)
+        hours.textContent = rows ? t('Öffnungszeiten') : `${t('Öffnungszeiten')}: ${place.openingHours}`
         content.append(hours)
+        if (rows) {
+            const week = document.createElement('dl'); week.className = 'opening-hours-week'
+            for (const row of rows) {
+                const pair=document.createElement('div'),day=document.createElement('dt'),time=document.createElement('dd')
+                day.textContent=t(dayLabels[weekDays.indexOf(row.day as typeof weekDays[number])])
+                time.textContent=row.hours==='off'?t('Geschlossen'):row.hours
+                pair.append(day,time);week.append(pair)
+            }
+            content.append(week)
+        }
         if (place.openingHoursSource === 'osm') {
             const source = document.createElement('a')
             source.href = 'https://www.openstreetmap.org/copyright'
@@ -143,6 +161,38 @@ export function createPlacePopup(
             content.append(small)
         }
     }
+
+    const own = latestRatings(ratings).find(r => r.placeId === place.id && r.userId === userId)
+    const aggregate = aggregateRatings(ratings, place.id)
+    const format = (value:number) => value.toLocaleString(i18n.resolvedLanguage, {minimumFractionDigits:1,maximumFractionDigits:1})
+    const ratingSection = document.createElement('section')
+    const personal = document.createElement('p')
+    const ownAverage = own ? personalAverage(own.scores) : null
+    personal.textContent = ownAverage === null ? t('Deine Bewertung: Noch nicht bewertet')
+        : `${t('Deine Bewertung')}: ${format(ownAverage)} / 10${own?.recommendation === null ? ' · ' + t('Pausiert') : ''}`
+    ratingSection.append(personal)
+    if (own) {
+        const details = document.createElement('details'), summary = document.createElement('summary')
+        summary.textContent = t('Deine Einzelbewertungen'); details.append(summary)
+        for (const key of ratingKeys) if (own.scores[key] !== undefined) {
+            const row = document.createElement('p'); row.textContent = `${t(ratingLabels[key])}: ${format(own.scores[key]!)} / 10`; details.append(row)
+        }
+        ratingSection.append(details)
+    }
+    const local = document.createElement('p')
+    local.textContent = aggregate.overall === null ? t('Noch keine aktiven lokalen Bewertungen')
+        : t('Lokaler Durchschnitt: {{value}} / 10 · Bewertende: {{count}}', {value:format(aggregate.overall), count:aggregate.count})
+    ratingSection.append(local)
+    if (aggregate.count) {
+        const details = document.createElement('details'), summary = document.createElement('summary')
+        summary.textContent = t('Lokale Kategorie-Durchschnitte'); details.append(summary)
+        for (const key of ratingKeys) if (aggregate.categories[key] !== null) {
+            const row=document.createElement('p');row.textContent=`${t(ratingLabels[key])}: ${format(aggregate.categories[key]!)} / 10`;details.append(row)
+        }
+        ratingSection.append(details)
+    }
+    const scope = document.createElement('small'); scope.textContent = t('Nur Daten dieses Browsers, noch keine geräteübergreifende Community.'); ratingSection.append(scope)
+    content.append(ratingSection)
 
     // Website
     if (place.website && /^https?:\/\//i.test(place.website)) {

@@ -1,3 +1,6 @@
+import { openLocalStore } from './services/localStore'
+import { updateRating, latestRatings } from './services/ratings'
+import type { Rating, Scores } from './types/rating'
 import type { AddressLocation } from './services/addressLookup'
 import { validLocation } from './services/placeValidation'
 import { useEffect, useRef, useState } from 'react'
@@ -15,7 +18,6 @@ import { parseGoogleMapsLink, extractGoogleMapsPlaceName, splitPlaceLabel, resol
 import { googleMapsUrl } from './services/googleMapsUrls'
 import './App.css'
 
-const STORAGE_KEY = 'berlin-entdecken-places-v1'
 interface Draft {
     key: string
     location: Location | null
@@ -30,18 +32,16 @@ type Screen = 'choose' | 'google' | 'form'
 
 export default function App() {
     const { t } = useTranslation()
-    const [allPlaces, setAllPlaces] = useState<Place[]>(() => {
+    const [store] = useState(() => { try { return openLocalStore(localStorage, places) } catch { return null } })
+    const [allPlaces, setAllPlaces] = useState<Place[]>(store?.data.places ?? places)
+    const [ratings, setRatings] = useState<Rating[]>(store?.data.ratings ?? [])
+    const userId = store?.data.userId ?? ''
+    const [storageError, setStorageError] = useState(!store)
+    function persistPlaces(next: Place[], nextRatings = ratings): boolean {
         try {
-            const saved = localStorage.getItem(STORAGE_KEY)
-            const parsed: unknown = saved ? JSON.parse(saved) : null
-            return Array.isArray(parsed) ? parsed : places
-        } catch { return places }
-    })
-    const [storageError, setStorageError] = useState(false)
-    function persistPlaces(next: Place[]): boolean {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-            setAllPlaces(next)
+            if (!store) throw new Error('storage_unavailable')
+            store.save(next, nextRatings)
+            setAllPlaces(next); setRatings(nextRatings)
             setStorageError(false)
             return true
         } catch { setStorageError(true); return false }
@@ -100,23 +100,23 @@ export default function App() {
         setScreen('form')
         setPanelOpen(true)
     }
-    function addPlace(place: Place, confirmedKey?: string): boolean {
+    function addPlace(place: Place, confirmedKey?: string, scores: Scores = {}): boolean {
         const duplicates = findPossibleDuplicates(place, allPlaces)
         if (duplicates.length && confirmedKey !== duplicateConfirmationKey(place, duplicates)) {
             const names = duplicates.map(p => `„${p.name}“`).join(', ')
             if (!window.confirm(t('Dieser Ort könnte bereits in deiner Sammlung vorhanden sein.\n\nVorhandene Orte: {{names}}\n\nTrotzdem hinzufügen? Mit OK hinzufügen oder mit Abbrechen zurück zum Formular.', { names }))) return false
         }
-        if (!persistPlaces([...allPlaces, place])) return false
+        if (!persistPlaces([...allPlaces, place], updateRating(ratings, place.id, userId, scores, place.status))) return false
         finishDraft()
         return true
     }
-    function updatePlace(place: Place) {
-        if (!persistPlaces(allPlaces.map(existing => existing.id === place.id ? place : existing))) return
+    function updatePlace(place: Place, scores: Scores = {}) {
+        if (!persistPlaces(allPlaces.map(existing => existing.id === place.id ? place : existing), updateRating(ratings, place.id, userId, scores, place.status))) return
         finishDraft()
     }
     function deletePlace(place: Place) {
         if (!window.confirm(t('Möchtest du „{{name}}“ wirklich löschen?', { name: place.name }))) return
-        if (!persistPlaces(allPlaces.filter(existing => existing.id !== place.id))) return
+        if (!persistPlaces(allPlaces.filter(existing => existing.id !== place.id), ratings.filter(rating => rating.placeId !== place.id))) return
         if (draft?.editing?.id === place.id) finishDraft()
     }
     function chooseCatalog(place: OsmPlace): boolean {
@@ -164,9 +164,9 @@ export default function App() {
     const panelTitle = screen === 'choose' ? t('Ort hinzufügen') : screen === 'google' ? t('Mit Google Maps hinzufügen') : t(draft?.editing ? 'Ort bearbeiten' : 'Angaben prüfen')
     return <main className="app">
         <header className="app-header"><div><h1>Berliner<span className="brand-dot">.</span></h1><p>{t('Deine Stadt. Deine Lieblingsorte.')}</p></div><LanguageSwitcher /></header>
-        {storageError && <p className="storage-error" role="alert">{t('Speichern im Browser fehlgeschlagen. Bitte sichere deine Eingaben, bevor du die Seite schließt.')}</p>}
+        {storageError && <p className="storage-error" role="alert">{t('Lokale Daten konnten nicht sicher gespeichert oder geladen werden. Bitte sichere deine Eingaben und lade die Seite neu.')}</p>}
         <div className="map-stage">
-            <MapView onChoosePlace={chooseCatalog} places={allPlaces} selection={addressPreview ?? draft?.location ?? null} picking={picking || Boolean(addressPreview)} draggableSelection={Boolean(addressPreview)} onPick={point => addressPreview ? setAddressPreview(current => current ? { ...current, ...point } : null) : selectLocation(point)} onEdit={editPlace} onDelete={deletePlace} />
+            <MapView ratings={ratings} userId={userId} onChoosePlace={chooseCatalog} places={allPlaces} selection={addressPreview ?? draft?.location ?? null} picking={picking || Boolean(addressPreview)} draggableSelection={Boolean(addressPreview)} onPick={point => addressPreview ? setAddressPreview(current => current ? { ...current, ...point } : null) : selectLocation(point)} onEdit={editPlace} onDelete={deletePlace} />
             {addressPreview ? <div className="map-pick-card address-confirmation">
                 <strong>{t('Möglichen Standort gefunden')}</strong>
                 <span>{addressPreview.name || t('Neuer Ort')} · {addressPreview.address}</span>
@@ -192,9 +192,9 @@ export default function App() {
                 <button className="text-button" onClick={() => { stopImport(); setScreen('choose') }}>{t('Andere Methode wählen')}</button>
             </section>}
             {draft && <div hidden={screen !== 'form'}>
-                {storageError && <p role="alert">{t('Speichern im Browser fehlgeschlagen. Bitte sichere deine Eingaben, bevor du die Seite schließt.')}</p>}
+                {storageError && <p role="alert">{t('Lokale Daten konnten nicht sicher gespeichert oder geladen werden. Bitte sichere deine Eingaben und lade die Seite neu.')}</p>}
 
-                <PlaceForm onPreviewAddress={(place, name) => {
+                <PlaceForm personalRating={latestRatings(ratings).find(rating => rating.placeId === draft.editing?.id && rating.userId === userId)} onPreviewAddress={(place, name) => {
                     if (draft.location) return
                     setAddressPreview({ ...place, name }); setPicking(false); setPanelOpen(false)
                 }} active={panelOpen && screen === 'form'} key={draft.key} selectedLocation={draft.location} editingPlace={draft.editing} osmSuggestion={draft.suggestion}

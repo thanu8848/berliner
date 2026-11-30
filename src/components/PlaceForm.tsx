@@ -3,7 +3,9 @@ import { loadCatalog } from '../services/catalog'
 import type { Catalog } from '../services/catalog'
 import { applyOpeningHours, reliableBusinessMatch } from '../services/openingHours'
 import type { HoursDraft } from '../services/openingHours'
-import OpeningHours from './OpeningHours'
+import OpeningHoursEditor from './OpeningHoursEditor'
+import RatingEditor from './RatingEditor'
+import type { Rating, Scores } from '../types/rating'
 import { shouldAutoLookup } from '../services/importLocationSuggestion'
 import { loadBoundaries, locateNeighborhood } from '../services/neighborhoodBoundaries'
 import type { Boundary } from '../services/neighborhoodBoundaries'
@@ -36,6 +38,7 @@ import type {
 
 // Informationen, die App.tsx an das Formular übergibt
 interface PlaceFormProps {
+    personalRating?: Rating
     onPreviewAddress: (place: AddressLocation, name: string) => void
     active: boolean
     selectedLocation: {
@@ -48,8 +51,8 @@ interface PlaceFormProps {
     allPlaces: Place[]
     onEditExisting: (place: Place) => void
     onCancelNew: () => void
-    onAddPlace: (place: Place, confirmedDuplicateKey?: string) => boolean
-    onUpdatePlace: (place: Place) => void
+    onAddPlace: (place: Place, confirmedDuplicateKey?: string, scores?: Scores) => boolean
+    onUpdatePlace: (place: Place, scores?: Scores) => void
     onCancelEdit: () => void
     googleMapsSuggestion: string | null
     googlePlaceName: string | null
@@ -59,6 +62,7 @@ interface PlaceFormProps {
 }
 
 function PlaceForm({
+                       personalRating,
                        onPreviewAddress,
                        active,
                        selectedLocation,
@@ -78,6 +82,8 @@ function PlaceForm({
                    }: PlaceFormProps) {
     const { t } = useTranslation()
     const hintId = useId()
+    const [scores, setScores] = useState<Scores>(() => ({...personalRating?.scores}))
+    const [hoursEditing, setHoursEditing] = useState(false)
     const [step, setStep] = useState(editingPlace ? 2 : 1)
     const stepHeading = useRef<HTMLHeadingElement>(null)
     useEffect(() => { stepHeading.current?.focus() }, [step])
@@ -274,7 +280,7 @@ function PlaceForm({
             setHoursDraft(current => current ?? hours)
             setStep(2); setSaveAttempted(false); return
         }
-        if (showDuplicates) return
+        if (showDuplicates || hoursEditing) return
 
         // Datensatz erstellen oder vorhandenen aktualisieren
         const placeData: Place = {
@@ -326,8 +332,8 @@ function PlaceForm({
 
         // Unterscheiden zwischen Bearbeiten und Hinzufügen
         if (editingPlace) {
-            onUpdatePlace(placeData)
-        } else if (!onAddPlace(placeData, confirmedDuplicateKey)) {
+            onUpdatePlace(placeData, scores)
+        } else if (!onAddPlace(placeData, confirmedDuplicateKey, scores)) {
             // Abgebrochen: sämtliche Eingaben unverändert lassen.
             return
         }
@@ -498,6 +504,7 @@ function PlaceForm({
                     <label>{t('Entdeckerstatus')}<select value={status} onChange={e => setStatus(e.target.value as PlaceStatus)}>
                         {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
                     </select></label>
+                    <RatingEditor scores={scores} status={status} onChange={setScores} />
                     <label>{t('Küche / Angebot')}<input value={cuisine} onChange={e => setCuisine(e.target.value)} placeholder={t('z. B. Döner, Vietnamesisch')} /></label>
                     <label>{t('Sitzmöglichkeiten')}<select value={seating} onChange={e => setSeating(e.target.value as Seating)}>
                         <option value="unknown">{t('Unbekannt')}</option><option value="yes">{t('Ja')}</option><option value="no">{t('Nein')}</option>
@@ -578,13 +585,7 @@ function PlaceForm({
                 )}
                     {showSmoking && isBarOrPub && smokingField}
 
-                    <label>{t('Öffnungszeiten (optional)')}
-                        <textarea value={openingHours} rows={3} onChange={e => setHoursDraft({ value: e.target.value, manual: true })}
-                            placeholder={t('z. B. Montag–Freitag 10–18 Uhr')} aria-describedby={`${hintId}-hours`} />
-                    </label>
-
-                    <small id={`${hintId}-hours`}>{t('Freitext ist möglich. Übernommene Sonderregeln bitte vollständig erhalten.')}</small>
-                    <OpeningHours value={openingHours} />
+                    <OpeningHoursEditor value={openingHours} onEditingChange={setHoursEditing} onChange={value => setHoursDraft({value,manual:true})} />
                     {openingHours && hours?.source === 'osm' && <small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t('Öffnungszeiten laut OpenStreetMap')}</a></small>}
 
                     <div className="website-section">
@@ -650,7 +651,8 @@ function PlaceForm({
                         <strong>{t('Zum Speichern fehlt noch:')}</strong><ul>{missing.map(message => <li key={message}>{t(message)}</li>)}</ul>
                     </div>}
                     {step === 2 && <button type="button" onClick={() => { setStep(1); setSaveAttempted(false) }}>{t('Zurück zur Ortsauswahl')}</button>}
-                    <button type="submit" className="save-place-button" aria-describedby={saveAttempted && missing.length ? `${hintId}-missing` : undefined}>
+                    {step === 2 && hoursEditing && <small role="status">{t('Öffnungszeiten zuerst übernehmen oder die Bearbeitung abbrechen.')}</small>}
+                    <button type="submit" disabled={step === 2 && hoursEditing} className="save-place-button" aria-describedby={saveAttempted && missing.length ? `${hintId}-missing` : undefined}>
                         {t(step === 1 ? 'Weiter zu den Angaben' : editingPlace ? 'Änderungen speichern' : 'Ort hinzufügen')}
                     </button>
                     <button type="button" className="cancel-edit-button" onClick={editingPlace ? onCancelEdit : onCancelNew}>{t('Abbrechen')}</button>
