@@ -317,5 +317,22 @@
   "Nur Daten dieses Browsers, noch keine geräteübergreifende Community.": "Only data from this browser; no cross-device community yet.",
   "Öffnungszeiten entfernen? Gespeichert wird erst mit dem Ort.": "Remove opening hours? Changes are saved with the place.",
   "Öffnungszeiten entfernen": "Remove opening hours",
-  "Lokaler Durchschnitt: {{value}} / 10 · Bewertende: {{count}}": "Local average: {{value}} / 10 · People rating: {{count}}"
+  "Lokaler Durchschnitt: {{value}} / 10 · Bewertende: {{count}}": "Local average: {{value}} / 10 · People rating: {{count}}",
+  "Gespeicherter Ort": "Saved place",
+  "Übersicht": "Overview",
+  "Sonderregelungen: Originalangaben beachten.": "Special rules: please check the original information.",
+  "Bewertungen & Erfahrungen": "Ratings & experiences",
+  "Ausstattung": "Facilities",
+  "Route starten": "Get directions",
+  "Weniger anzeigen": "Show less",
+  "Details ansehen": "View details",
+  "Filter & Ortsliste": "Filters & place list",
+  "Filter gelten für gespeicherte Orte. Kartengeschäfte bleiben sichtbar.": "Filters apply to saved places. Map businesses remain visible.",
+  "Orte als Liste anzeigen": "Show places as a list",
+  "Filter zurücksetzen": "Reset filters",
+  "Gespeicherte Orte": "Saved places",
+  "Orte an diesem Standort": "Places at this location",
+  "Keine Orte für diese Filter.": "No places match these filters.",
+  "Alle": "All",
+  "Orte in der Nähe": "Nearby places"
 }

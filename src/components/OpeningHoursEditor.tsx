@@ -14,7 +14,7 @@ export default function OpeningHoursEditor({value,onChange,onEditingChange}:{val
     return <section className="hours-editor" aria-label={t('Öffnungszeiten')}>
         <h4>{t('Öffnungszeiten')} <small>{t('Optional')}</small></h4>
         {!editing && <>
-            {value && (weeklyHours(value)?<OpeningHours value={value}/>:<p className="opening-hours-text">{value}</p>)}
+            {value && (weeklyHours(value)?<OpeningHours value={value}/>:<><p>{t('Sonderregelungen: Originalangaben beachten.')}</p><p className="opening-hours-text">{value}</p></>)}
             <button type="button" onClick={open}>{t(value?'Öffnungszeiten bearbeiten':'Öffnungszeiten hinzufügen')}</button>
             {value && <button className="text-button" type="button" onClick={()=>{if(window.confirm(t('Öffnungszeiten entfernen? Gespeichert wird erst mit dem Ort.'))) onChange('')}}>{t('Öffnungszeiten entfernen')}</button>}
         </>}

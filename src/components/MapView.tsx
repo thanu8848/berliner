@@ -1,12 +1,15 @@
 import type { Rating } from '../types/rating'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Map, Marker, NavigationControl, GeolocateControl, Popup, setWorkerUrl } from 'maplibre-gl'
+import { Map, Marker, NavigationControl, GeolocateControl, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import i18n from '../i18n'
+import type { GeoJSONSource } from 'maplibre-gl'
+import PlaceDetails from './PlaceDetails'
+import { filterPlaces, mapGroups } from '../services/mapGroups'
+import { statusLabels } from '../data/placeLabels'
+import type { PlaceCategory, PlaceStatus } from '../types/place'
 import { bindMapLanguage } from '../services/mapLanguage'
-import { createPlacePopup } from '../services/placePopup'
 import { loadCatalog } from '../services/catalog'
 import { matchMapPlaces } from '../services/mapPlaces'
 import type { MapPlace } from '../services/mapPlaces'
@@ -27,12 +30,25 @@ interface Props {
     onEdit: (place: Place) => void
     onDelete: (place: Place) => void
 }
-const colors = { unentdeckt: '#969AA1', vorgemerkt: '#DCA93E', empfohlen: '#2D9B77', nicht_empfohlen: '#C45B58' }
 export default function MapView(props: Props) {
     const container = useRef<HTMLDivElement>(null)
     const mapRef = useRef<Map | null>(null)
     const latest = useRef(props)
     useEffect(() => { latest.current = props })
+    const filterPanel = useRef<HTMLDetailsElement>(null)
+    const [category, setCategory] = useState<PlaceCategory | ''>('')
+    const [status, setStatus] = useState<PlaceStatus | ''>('')
+    const visiblePlaces = useMemo(()=>filterPlaces(props.places,category,status),[props.places,category,status])
+    const visibleRef = useRef(visiblePlaces)
+    useEffect(() => { visibleRef.current = visiblePlaces }, [visiblePlaces])
+    const [selectedId, setSelectedId] = useState<string | null>(null)
+    const [groupLabel, setGroupLabel] = useState('Orte an diesem Standort')
+    const [groupIds, setGroupIds] = useState<string[]>([])
+    const [listOpen, setListOpen] = useState(false)
+    const listHeading = useRef<HTMLHeadingElement>(null)
+    useEffect(() => { if(listOpen || groupIds.length) listHeading.current?.focus() }, [listOpen, groupIds])
+    const selected = visiblePlaces.find(p=>p.id===selectedId)
+    const closeSelection = () => { setSelectedId(null); setGroupIds([]); mapRef.current?.getCanvas().focus() }
     const [locationError, setLocationError] = useState('')
     const { t } = useTranslation()
     const [targets, setTargets] = useState<MapPlace[]>([])
@@ -55,6 +71,17 @@ export default function MapView(props: Props) {
         if (!container.current) return
         const map = new Map({ container: container.current, style: 'https://tiles.openfreemap.org/styles/liberty', center: [13.405, 52.52], zoom: 11 })
         mapRef.current = map
+        map.on('load', () => {
+            map.addSource('saved-places', {type:'geojson',data:mapGroups(visibleRef.current),cluster:true,clusterMaxZoom:16,clusterRadius:48,clusterProperties:{total:['+', ['get','size']]}})
+            map.addLayer({id:'saved-clusters',type:'circle',source:'saved-places',filter:['has','point_count'],paint:{'circle-color':'#425b68','circle-radius':24,'circle-stroke-width':3,'circle-stroke-color':'#fff'}})
+            map.addLayer({id:'saved-cluster-count',type:'symbol',source:'saved-places',filter:['has','point_count'],layout:{'text-field':['to-string',['get','total']],'text-size':14,'text-allow-overlap':true},paint:{'text-color':'#fff'}})
+            map.addLayer({id:'saved-points',type:'circle',source:'saved-places',filter:['!', ['has','point_count']],paint:{'circle-color':['get','color'],'circle-radius':['case',['>', ['get','size'],1],22,13],'circle-stroke-width':3,'circle-stroke-color':'#fff'}})
+            map.addLayer({id:'saved-group-count',type:'symbol',source:'saved-places',filter:['all',['!', ['has','point_count']],['>', ['get','size'],1]],layout:{'text-field':['to-string',['get','size']],'text-size':14,'text-allow-overlap':true},paint:{'text-color':'#fff'}})
+            for (const layer of ['saved-clusters','saved-points']) {
+                map.on('mouseenter',layer,()=>{map.getCanvas().style.cursor='pointer'})
+                map.on('mouseleave',layer,()=>{map.getCanvas().style.cursor=''})
+            }
+        })
         map.addControl(new NavigationControl(), 'top-right')
         const locate = new GeolocateControl({ trackUserLocation: false, showUserLocation: true, positionOptions: { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 } })
         map.addControl(locate, 'top-right')
@@ -65,6 +92,25 @@ export default function MapView(props: Props) {
             const target = event.originalEvent.target as HTMLElement
             setTargets([])
             if (target.closest('.maplibregl-marker, .maplibregl-popup, .maplibregl-ctrl')) return
+            const saved = map.getLayer('saved-points') ? map.queryRenderedFeatures([[event.point.x-12,event.point.y-12],[event.point.x+12,event.point.y+12]],{layers:['saved-points','saved-clusters']}) : []
+            if (saved.length) {
+                if (latest.current.picking) return
+                setSelectedId(null); setGroupIds([]); setListOpen(false)
+                if (filterPanel.current) filterPanel.current.open = false
+                const feature = saved[0]
+                if (feature.properties.cluster) {
+                    const source = map.getSource('saved-places') as GeoJSONSource
+                    source.getClusterExpansionZoom(feature.properties.cluster_id).then(zoom=>{
+                        if(mapRef.current===map && feature.geometry.type==='Point') map.easeTo({center:feature.geometry.coordinates as [number,number],zoom:Math.min(zoom,18)})
+                    }).catch(()=>setListOpen(true))
+                } else {
+                    setGroupLabel(new Set(saved.filter(f=>!f.properties.cluster).map(f=>f.properties.key)).size > 1 ? 'Orte in der Nähe' : 'Orte an diesem Standort')
+                    const ids = [...new Set(saved.filter(f=>!f.properties.cluster).flatMap(f=>JSON.parse(f.properties.ids) as string[]))]
+                    if(ids.length===1) setSelectedId(ids[0]); else setGroupIds(ids)
+                }
+                return
+            }
+            setSelectedId(null);setGroupIds([])
             if (latest.current.picking) {
                 latest.current.onPick({ latitude: event.lngLat.lat, longitude: event.lngLat.lng })
                 return
@@ -84,6 +130,7 @@ export default function MapView(props: Props) {
                     found.push({ name, latitude, longitude })
                 }
             }
+            setListOpen(false)
             setSuggestions([])
             setLookupState('loading')
             setTargets(found)
@@ -95,20 +142,9 @@ export default function MapView(props: Props) {
         return () => { unbind(); resize.disconnect(); map.remove(); mapRef.current = null }
     }, [])
     useEffect(() => {
-        const map = mapRef.current
-        if (!map) return
-        const updates: Array<() => void> = []
-        const markers = props.places.map(place => {
-            const content = () => createPlacePopup(place, p => latest.current.onEdit(p), p => latest.current.onDelete(p), props.ratings, props.userId)
-            const popup = new Popup({ offset: 25 }).setDOMContent(content())
-            const marker = new Marker({ color: colors[place.status] }).setLngLat([place.longitude, place.latitude]).setPopup(popup).addTo(map)
-            updates.push(() => popup.setDOMContent(content()))
-            return marker
-        })
-        const refresh = () => updates.forEach(update => update())
-        i18n.on('languageChanged', refresh)
-        return () => { i18n.off('languageChanged', refresh); markers.forEach(marker => marker.remove()) }
-    }, [props.places, props.ratings, props.userId])
+        const source = mapRef.current?.getSource('saved-places') as GeoJSONSource | undefined
+        source?.setData(mapGroups(visiblePlaces))
+    }, [visiblePlaces])
     useEffect(() => {
         const map = mapRef.current
         if (!map || !props.selection) return
@@ -123,6 +159,18 @@ export default function MapView(props: Props) {
     }, [props.selection, props.draggableSelection])
     return <>
         <div ref={container} className={`map ${props.picking ? 'is-picking' : ''}`} />
+        {!props.picking && <details ref={filterPanel} className="map-filters"><summary>{t('Filter & Ortsliste')} · {visiblePlaces.length}</summary>
+            <label>{t('Kategorie')}<select value={category} onChange={e=>{setCategory(e.target.value as PlaceCategory|'');closeSelection()}}><option value="">{t('Alle')}</option>{Object.entries(categoryLabels).map(([v,label])=><option key={v} value={v}>{t(label)}</option>)}</select></label>
+            <label>{t('Entdeckerstatus')}<select value={status} onChange={e=>{setStatus(e.target.value as PlaceStatus|'');closeSelection()}}><option value="">{t('Alle')}</option>{Object.entries(statusLabels).map(([v,label])=><option key={v} value={v}>{t(label)}</option>)}</select></label>
+            <small>{t('Filter gelten für gespeicherte Orte. Kartengeschäfte bleiben sichtbar.')}</small>
+            <button onClick={()=>{setListOpen(true);closeSelection();setTargets([]);if(filterPanel.current)filterPanel.current.open=false}}>{t('Orte als Liste anzeigen')}</button>
+            {(category || status) && <button onClick={()=>{setCategory('');setStatus('')}}>{t('Filter zurücksetzen')}</button>}
+        </details>}
+        {!props.picking && (groupIds.length>0 || listOpen) && <section className="saved-place-panel place-list" aria-label={t('Gespeicherte Orte')} onKeyDown={e=>{if(e.key==='Escape'){setListOpen(false);closeSelection()}}}>
+            <header><h2 ref={listHeading} tabIndex={-1}>{groupIds.length > 0 && `${groupIds.length} · `}{t(groupIds.length?groupLabel:'Gespeicherte Orte')}</h2><button aria-label={t('Schließen')} onClick={()=>{setListOpen(false);closeSelection()}}>✕</button></header>
+            <div className="saved-place-body">{!visiblePlaces.length && <p>{t('Keine Orte für diese Filter.')}</p>}{visiblePlaces.filter(p=>!groupIds.length || groupIds.includes(p.id)).map(p=><button className="place-list-item" key={p.id} onClick={()=>{setSelectedId(p.id);setGroupIds([]);setListOpen(false);setTargets([]);mapRef.current?.easeTo({center:[p.longitude,p.latitude],zoom:Math.max(15,mapRef.current.getZoom())})}}><strong>{p.name}</strong><small>{t(categoryLabels[p.category])} · {p.neighborhood || p.district} · {t(statusLabels[p.status])}</small></button>)}</div>
+        </section>}
+        {selected && !props.picking && !listOpen && <PlaceDetails key={selected.id} place={selected} ratings={props.ratings} userId={props.userId} onClose={closeSelection} onEdit={p=>{closeSelection();props.onEdit(p)}} onDelete={props.onDelete}/>}
         {targets.length > 0 && !props.picking && <section className="map-place-preview" aria-label={t('Ort auf der Karte')}>
             <div className="map-place-preview-header"><strong>{t('Ort auf der Karte')}</strong>
                 <button type="button" onClick={() => setTargets([])} aria-label={t('Schließen')}>✕</button></div>
