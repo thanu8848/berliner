@@ -1,3 +1,4 @@
+import { paymentOptions } from '../services/payment'
 import { compactAddress } from '../services/compactAddress'
 import { loadCatalog } from '../services/catalog'
 import type { Catalog } from '../services/catalog'
@@ -86,7 +87,11 @@ function PlaceForm({
     const [hoursEditing, setHoursEditing] = useState(false)
     const [step, setStep] = useState(editingPlace ? 2 : 1)
     const stepHeading = useRef<HTMLHeadingElement>(null)
-    useEffect(() => { stepHeading.current?.focus() }, [step])
+    useEffect(() => {
+        const heading = stepHeading.current
+        heading?.focus({ preventScroll: true })
+        heading?.closest('.editor-scroll')?.scrollTo(0, 0)
+    }, [step])
     const [smokingPolicy, setSmokingPolicy] = useState<SmokingPolicy | undefined>(
         editingPlace?.smokingPolicy
     )
@@ -141,6 +146,8 @@ function PlaceForm({
 
     const googleMapsUrl = editingPlace?.googleMapsUrl ?? googleMapsSuggestion ?? ''
 
+    const [card, setCard] = useState(Boolean(editingPlace?.payment?.card))
+    const [cash, setCash] = useState(Boolean(editingPlace?.payment?.cash))
     const [notes, setNotes] = useState(
         editingPlace?.notes ?? ''
     )
@@ -181,8 +188,7 @@ function PlaceForm({
     const [addressSearch, setAddressSearch] = useState<{ address: string; busy: boolean } | null>(null)
     const businessMatch = hoursCatalog && !editingPlace ? reliableBusinessMatch(hoursCatalog.places, name, address, formLocation, categoryChosen ? categoryInput : undefined) : null
     const category = categoryChosen ? categoryInput : businessMatch?.category ?? categoryInput
-    // Rauchregelung nur bei besuchten und bewerteten Orten anzeigen
-    const showSmoking =
+    const visited =
         status === 'empfohlen' ||
         status === 'nicht_empfohlen'
 
@@ -305,7 +311,7 @@ function PlaceForm({
             osmId: selectedOsmId ?? businessMatch?.osmId,
             openingHours: openingHours.trim() ? openingHours : undefined,
             openingHoursSource: openingHours.trim() ? hours?.source : undefined,
-            smokingPolicy: showSmoking && isBarOrPub
+            smokingPolicy: visited && isBarOrPub
                 ? smokingPolicy
                 : undefined,
 
@@ -313,6 +319,7 @@ function PlaceForm({
             longitude: formLocation.longitude,
 
             status,
+            payment: paymentOptions(card, cash),
             notes: notes.trim() || undefined,
             website: website.trim() || undefined,
             googleMapsUrl: googleMapsUrl.trim() || undefined,
@@ -505,6 +512,10 @@ function PlaceForm({
                         {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
                     </select></label>
                     <RatingEditor scores={scores} status={status} onChange={setScores} />
+                    {visited && <div className="checkbox-group payment-options" role="group" aria-label={t('Zahlung')}>
+                        <label><input type="checkbox" checked={card} onChange={e => setCard(e.target.checked)} />{t('Kartenzahlung möglich')}</label>
+                        <label><input type="checkbox" checked={cash} onChange={e => setCash(e.target.checked)} />{t('Barzahlung möglich')}</label>
+                    </div>}
                     <label>{t('Küche / Angebot')}<input value={cuisine} onChange={e => setCuisine(e.target.value)} placeholder={t('z. B. Döner, Vietnamesisch')} /></label>
                     <label>{t('Sitzmöglichkeiten')}<select value={seating} onChange={e => setSeating(e.target.value as Seating)}>
                         <option value="unknown">{t('Unbekannt')}</option><option value="yes">{t('Ja')}</option><option value="no">{t('Nein')}</option>
@@ -583,7 +594,7 @@ function PlaceForm({
                         </div>
                     </div>
                 )}
-                    {showSmoking && isBarOrPub && smokingField}
+                    {visited && isBarOrPub && smokingField}
 
                     <OpeningHoursEditor value={openingHours} onEditingChange={setHoursEditing} onChange={value => setHoursDraft({value,manual:true})} />
                     {openingHours && hours?.source === 'osm' && <small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t('Öffnungszeiten laut OpenStreetMap')}</a></small>}

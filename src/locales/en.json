@@ -334,5 +334,15 @@
   "Orte an diesem Standort": "Places at this location",
   "Keine Orte für diese Filter.": "No places match these filters.",
   "Alle": "All",
-  "Orte in der Nähe": "Nearby places"
+  "Orte in der Nähe": "Nearby places",
+  "Zahlung": "Payment",
+  "Kartenzahlung möglich": "Card accepted",
+  "Barzahlung möglich": "Cash accepted",
+  "Karte & Bar": "Card & cash",
+  "Sitzplätze vorhanden": "Seating available",
+  "Keine Sitzplätze": "No seating",
+  "Weitere Infos": "More information",
+  "Route": "Route",
+  "Details": "Details",
+  "Weniger": "Less"
 }

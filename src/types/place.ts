@@ -64,6 +64,7 @@ export interface Place {
     openingHoursSource?: 'osm'
     website?: string
     googleMapsUrl?: string
+    payment?: { card?: true; cash?: true }
     notes?: string
 
     cuisine?: string[]

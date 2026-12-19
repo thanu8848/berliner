@@ -19,7 +19,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #28997b; outline-
 .add-place-fab { position: absolute; z-index: 2; bottom: calc(40px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); min-width: 215px; border: 0; background: #195f4e; color: white; box-shadow: 0 8px 28px #163d3438; padding: 16px 25px; border-radius: 100px; font-weight: bold; }
 .map-pick-card, .map-message { position: absolute; z-index: 2; bottom: calc(40px + env(safe-area-inset-bottom)); left: 16px; right: 16px; max-width: 460px; margin: auto; background: #fffdf5; padding: 16px; border-radius: 16px; box-shadow: 0 8px 24px #183c3430; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .map-message { top: 12px; bottom: auto; }
-.editor-panel { padding: 0; border: 0; color: inherit; background: #fbfcf8; width: min(520px, 100%); height: min(820px, calc(var(--keyboard-height, 100dvh) - 32px)); max-height: none; max-width: none; border-radius: 22px; box-shadow: 0 12px 80px #15352f40; overflow: hidden; }
+.editor-panel { position: fixed; top: var(--keyboard-top, 0px); bottom: auto; margin: 16px auto; padding: 0; border: 0; color: inherit; background: #fbfcf8; width: min(520px, 100%); height: min(820px, calc(var(--keyboard-height, 100dvh) - 32px)); max-height: none; max-width: none; border-radius: 22px; box-shadow: 0 12px 80px #15352f40; overflow: hidden; }
 .editor-panel[open] { display: flex; flex-direction: column; }
 .editor-panel::backdrop { background: #102c2845; }
 .editor-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #dce4dc; flex: none; }
@@ -76,7 +76,7 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: #195f4e; }
 .maplibregl-popup-content h3 { margin: 0 20px 12px 0; }
 .maplibregl-popup-close-button { min-height: 30px; padding: 3px 8px; }
 @media (max-width: 600px) {
-  .editor-panel { position: fixed; top: var(--keyboard-top, 0px); bottom: auto; margin: 0; width: 100%; height: var(--keyboard-height, 100dvh); border-radius: 0; }
+  .editor-panel { margin: 0; width: 100%; height: var(--keyboard-height, 100dvh); border-radius: 0; }
   .editor-header { padding-top: max(12px, env(safe-area-inset-top)); }
   .form-grid { grid-template-columns: 1fr; }
 }
@@ -190,12 +190,12 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: #195f4e; }
 .saved-place-panel h2 { font-size:20px; margin:4px 0; overflow-wrap:anywhere; }
 .saved-place-body { padding:0 18px 12px; overflow:auto; overscroll-behavior:contain; min-height:0; }
 .saved-place-body p { line-height:1.5; margin:10px 0; overflow-wrap:anywhere; }
-.saved-place-body details { border-top:1px solid #dce4dc; padding:8px 0; }
+.saved-place-body details { border-top:1px solid #dce4dc; }
 .saved-place-panel footer { display:flex; gap:10px; padding:12px 18px max(12px,env(safe-area-inset-bottom)); border-top:1px solid #dce4dc; flex-shrink:0; }
-.saved-place-panel footer > * { flex:1; text-align:center; border-radius:12px; padding:12px 8px; font-size:14px; text-decoration:none; }
+.saved-place-panel footer > * { flex:1 0 auto; min-height:44px; text-align:center; border-radius:12px; padding:12px 6px; font-size:14px; text-decoration:none; }
 .saved-place-panel.is-expanded { height:min(680px,calc(100% - 24px)); }
 .place-status { display:flex; align-items:center; gap:8px; }
-.place-status span { width:13px; height:13px; border-radius:50%; }
+.place-status span { flex:none; width:13px; height:13px; border-radius:50%; }
 .place-list-item { display:grid; gap:5px; text-align:left; width:100%; margin-top:10px; }
 .detail-values { margin:12px 0; }
 .detail-values > div { display:flex; justify-content:space-between; gap:12px; padding:5px 0; }
@@ -213,3 +213,8 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: #195f4e; }
 .map-filters[open] summary::after { content: "⌃"; }
 
 @media (min-width:601px) { .saved-place-panel { max-height:calc(100% - 76px); } .saved-place-panel.is-expanded { height:min(680px,calc(100% - 76px)); } }
+
+html:has(.editor-panel[open]), body:has(.editor-panel[open]) { overflow: hidden; }
+.payment-options { margin: 0; gap: 0 14px; }
+.payment-options label, .saved-place-body summary { min-height: 44px; }
+.saved-place-body summary { padding: 12px 0; }
