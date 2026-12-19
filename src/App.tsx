@@ -46,6 +46,12 @@ export default function App() {
             return true
         } catch { setStorageError(true); return false }
     }
+    const [notice,setNotice] = useState<{label:string; name:string; undo?:()=>void} | null>(null)
+    useEffect(()=>{
+        if (!notice) return
+        const timer = window.setTimeout(()=>setNotice(null),notice.undo ? 9000 : 2800)
+        return () => clearTimeout(timer)
+    },[notice])
     const [draft, setDraft] = useState<Draft | null>(null)
     const [panelOpen, setPanelOpen] = useState(false)
     const [screen, setScreen] = useState<Screen>('choose')
@@ -107,16 +113,22 @@ export default function App() {
             if (!window.confirm(t('Dieser Ort könnte bereits in deiner Sammlung vorhanden sein.\n\nVorhandene Orte: {{names}}\n\nTrotzdem hinzufügen? Mit OK hinzufügen oder mit Abbrechen zurück zum Formular.', { names }))) return false
         }
         if (!persistPlaces([...allPlaces, place], updateRating(ratings, place.id, userId, scores, place.status))) return false
+        setNotice({label:'{{name}} gespeichert',name:place.name})
         finishDraft()
         return true
     }
     function updatePlace(place: Place, scores: Scores = {}) {
         if (!persistPlaces(allPlaces.map(existing => existing.id === place.id ? place : existing), updateRating(ratings, place.id, userId, scores, place.status))) return
+        setNotice({label:'{{name}} aktualisiert',name:place.name})
         finishDraft()
     }
     function deletePlace(place: Place) {
         if (!window.confirm(t('Möchtest du „{{name}}“ wirklich löschen?', { name: place.name }))) return
         if (!persistPlaces(allPlaces.filter(existing => existing.id !== place.id), ratings.filter(rating => rating.placeId !== place.id))) return
+        // A subsequent successful write replaces this notice and its snapshot.
+        setNotice({label:'{{name}} gelöscht',name:place.name,undo:()=>{
+            if (persistPlaces(allPlaces,ratings)) setNotice({label:'{{name}} wiederhergestellt',name:place.name})
+        }})
         if (draft?.editing?.id === place.id) finishDraft()
     }
     function chooseCatalog(place: OsmPlace): boolean {
@@ -176,6 +188,10 @@ export default function App() {
                 <button onClick={() => { setAddressPreview(null); setPanelOpen(true) }}>{t('Zurück zum Formular')}</button>
             </div> : picking ? <div className="map-pick-card"><strong>{t('Tippe auf den Standort des Ortes.')}</strong><button onClick={() => { setPicking(false); setPanelOpen(true) }}>{t('Zurück zum Formular')}</button></div>
                 : <button className="add-place-fab" onClick={() => { setScreen(draft ? 'form' : 'choose'); setPanelOpen(true) }}>{t(draft ? 'Eintragung fortsetzen' : '+ Ort hinzufügen')}</button>}
+            {notice && <div className="place-notice" role="status">
+                <span>✓ {t(notice.label,{name:notice.name})}</span>
+                {notice.undo && <button onClick={notice.undo}>{t('Rückgängig')}</button>}
+            </div>}
         </div>
         <EditorPanel open={panelOpen} title={panelTitle} onClose={() => { stopImport(); setPanelOpen(false) }}>
             {screen === 'choose' && <div className="entry-options"><p className="panel-intro">{t('Wie möchtest du den Ort hinzufügen?')}</p>

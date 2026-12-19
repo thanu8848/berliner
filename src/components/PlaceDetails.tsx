@@ -1,5 +1,6 @@
+import { openingState, swipeAction, type berlinTime } from '../services/discovery'
 import { paymentLabel } from '../services/payment'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Place } from '../types/place'
 import type { Rating } from '../types/rating'
@@ -9,11 +10,33 @@ import { aggregateRatings, latestRatings, personalAverage, ratingLabels } from '
 import { navigationUrl, statusColors } from '../services/mapGroups'
 import { weeklyHours } from '../services/openingHours'
 import OpeningHours from './OpeningHours'
-export default function PlaceDetails({ place, ratings, userId, onClose, onEdit, onDelete }: {
+export default function PlaceDetails({ place, ratings, userId, now, distance, onClose, onEdit, onDelete }: {
+    now: ReturnType<typeof berlinTime>
+    distance?: number
     place: Place; ratings: Rating[]; userId: string; onClose: () => void; onEdit: (p:Place)=>void; onDelete: (p:Place)=>void
 }) {
     const {t, i18n} = useTranslation()
     const [expanded, setExpanded] = useState(false)
+    const drag = useRef<{id:number; y:number} | null>(null)
+    const sheet = useRef<HTMLElement>(null)
+    const state = openingState(place.openingHours,now)
+    const meters = distance === undefined ? null : distance < 1000 ? Math.round(distance)+' m'
+        : (distance/1000).toLocaleString(i18n.resolvedLanguage,{maximumFractionDigits:1})+' km'
+    function resetDrag() {
+        drag.current = null
+        sheet.current?.style.removeProperty('translate')
+    }
+    const previousHeight = useRef(0)
+    useLayoutEffect(()=>{
+        const panel = sheet.current
+        if (!panel) return
+        const delta = panel.offsetHeight - previousHeight.current
+        if (previousHeight.current && delta && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            panel.animate([{transform:'translateY('+delta+'px)'},{transform:'translateY(0)'}],{duration:200,easing:'ease-out'})
+        }
+        previousHeight.current = panel.offsetHeight
+        panel.querySelector('.saved-place-body')?.scrollTo(0,0)
+    },[expanded])
     const heading = useRef<HTMLHeadingElement>(null)
     useEffect(() => { heading.current?.focus() }, [])
     const own = latestRatings(ratings).find(r=>r.placeId===place.id && r.userId===userId)
@@ -28,10 +51,36 @@ export default function PlaceDetails({ place, ratings, userId, onClose, onEdit, 
         place.seating.space && ({cramped:'Eher eng',normal:'Normal',spacious:'Geräumig',unknown:''})[place.seating.space]
     ].filter(Boolean).map(s=>t(s as string)).join(' · ')
     const format = (n:number) => n.toLocaleString(i18n.resolvedLanguage,{minimumFractionDigits:1, maximumFractionDigits:1})
-    return <section className={`saved-place-panel ${expanded ? 'is-expanded' : ''}`} aria-labelledby="saved-place-title" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();onClose()}}}>
-        <header><div><h2 id="saved-place-title" tabIndex={-1} ref={heading}>{place.name}</h2></div><button onClick={onClose} aria-label={t('Schließen')}>✕</button></header>
+    return <section ref={sheet} className={`saved-place-panel place-sheet ${expanded ? 'is-expanded' : ''}`} aria-labelledby="saved-place-title" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();onClose()}}}>
+        <header
+            onPointerDown={event=>{
+                if (!event.isPrimary || event.button !== 0 || (event.target as HTMLElement).closest('button')) return
+                event.currentTarget.setPointerCapture(event.pointerId)
+                drag.current = {id:event.pointerId,y:event.clientY}
+            }}
+            onPointerMove={event=>{
+                if (drag.current?.id !== event.pointerId || !sheet.current) return
+                const delta = event.clientY - drag.current.y
+                sheet.current.style.translate = '0 ' + Math.max(-16,delta*0.65) + 'px'
+            }}
+            onPointerCancel={resetDrag}
+            onLostPointerCapture={resetDrag}
+            onPointerUp={event=>{
+                if (drag.current?.id !== event.pointerId) return
+                const action = swipeAction(event.clientY - drag.current.y,expanded)
+                resetDrag()
+                if (action === 'close') onClose()
+                if (action === 'expand' || action === 'collapse') setExpanded(action === 'expand')
+            }}>
+            <div><h2 id="saved-place-title" tabIndex={-1} ref={heading}>{place.name}</h2></div><button onClick={onClose} aria-label={t('Schließen')}>✕</button></header>
         <div className="saved-place-body">
             <p>{t(categoryLabels[place.category])} · {place.neighborhood || place.district}{expanded && place.cuisine?.length ? ' · '+place.cuisine.join(', ') : ''}</p>
+            <p className="opening-state">
+                <strong className={state.open === null ? '' : !state.open ? 'closed' : state.minutes && state.minutes <= 30 ? 'soon' : 'open'}>
+                    {t(state.label, {time:state.time,minutes:state.minutes})}
+                </strong>
+                {meters && <span>{meters} {t('Luftlinie')}</span>}
+            </p>
             <p className="place-status"><span style={{background:statusColors[place.status]}} />{t(statusLabels[place.status])}
                 {!expanded && (seats === 'yes' || seats === 'no') && ' · ' + t(seats === 'yes' ? 'Sitzplätze vorhanden' : 'Keine Sitzplätze')}
             </p>

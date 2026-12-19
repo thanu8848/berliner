@@ -6,9 +6,11 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { GeoJSONSource } from 'maplibre-gl'
 import PlaceDetails from './PlaceDetails'
-import { filterPlaces, mapGroups } from '../services/mapGroups'
+import DiscoveryBar from './DiscoveryBar'
+import { berlinTime, defaults, discover, surprise, type Filters, type Position } from '../services/discovery'
+import { distanceInMeters } from '../services/placeDuplicates'
+import { mapGroups } from '../services/mapGroups'
 import { statusLabels } from '../data/placeLabels'
-import type { PlaceCategory, PlaceStatus } from '../types/place'
 import { bindMapLanguage } from '../services/mapLanguage'
 import { loadCatalog } from '../services/catalog'
 import { matchMapPlaces } from '../services/mapPlaces'
@@ -36,11 +38,26 @@ export default function MapView(props: Props) {
     const latest = useRef(props)
     useEffect(() => { latest.current = props })
     const filterPanel = useRef<HTMLDetailsElement>(null)
-    const [category, setCategory] = useState<PlaceCategory | ''>('')
-    const [status, setStatus] = useState<PlaceStatus | ''>('')
-    const visiblePlaces = useMemo(()=>filterPlaces(props.places,category,status),[props.places,category,status])
+    const [filters,setFilters] = useState<Filters>(defaults)
+    const [position,setPosition] = useState<Position | null>(null)
+    const [pending,setPending] = useState(false)
+    const request = useRef(0)
+    const [now,setNow] = useState(()=>berlinTime(new Date()))
+    useEffect(()=>{
+        const refresh = () => {
+            const next = berlinTime(new Date())
+            setNow(old => old.minute === next.minute && old.day === next.day ? old : next)
+        }
+        const timer = window.setInterval(refresh, 15000)
+        document.addEventListener('visibilitychange',refresh)
+        return () => { clearInterval(timer); document.removeEventListener('visibilitychange',refresh) }
+    },[])
+    const filterTime = filters.open ? now : null
+    const visiblePlaces = useMemo(()=>discover(props.places,filters,position,filterTime,props.ratings,props.userId),
+        [props.places,filters,position,filterTime,props.ratings,props.userId])
     const visibleRef = useRef(visiblePlaces)
     useEffect(() => { visibleRef.current = visiblePlaces }, [visiblePlaces])
+    const fromMenu = useRef(false)
     const [selectedId, setSelectedId] = useState<string | null>(null)
     const [groupLabel, setGroupLabel] = useState('Orte an diesem Standort')
     const [groupIds, setGroupIds] = useState<string[]>([])
@@ -48,6 +65,8 @@ export default function MapView(props: Props) {
     const listHeading = useRef<HTMLHeadingElement>(null)
     useEffect(() => { if(listOpen || groupIds.length) listHeading.current?.focus() }, [listOpen, groupIds])
     const selected = visiblePlaces.find(p=>p.id===selectedId)
+    // Discard a selection that disappeared after a deletion or closing time.
+    if (selectedId && !selected) setSelectedId(null)
     const closeSelection = () => { setSelectedId(null); setGroupIds([]); mapRef.current?.getCanvas().focus() }
     const [locationError, setLocationError] = useState('')
     const { t } = useTranslation()
@@ -85,7 +104,10 @@ export default function MapView(props: Props) {
         map.addControl(new NavigationControl(), 'top-right')
         const locate = new GeolocateControl({ trackUserLocation: false, showUserLocation: true, positionOptions: { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 } })
         map.addControl(locate, 'top-right')
-        locate.on('geolocate', () => setLocationError(''))
+        locate.on('geolocate', event => {
+            setLocationError('')
+            setPosition({latitude:event.coords.latitude, longitude:event.coords.longitude})
+        })
         locate.on('error', () => setLocationError('Standort nicht verfügbar. Du kannst die Karte weiterhin verwenden.'))
         map.on('click', event => {
             // Marker/control clicks must never silently move the restaurant location.
@@ -95,6 +117,7 @@ export default function MapView(props: Props) {
             const saved = map.getLayer('saved-points') ? map.queryRenderedFeatures([[event.point.x-12,event.point.y-12],[event.point.x+12,event.point.y+12]],{layers:['saved-points','saved-clusters']}) : []
             if (saved.length) {
                 if (latest.current.picking) return
+                fromMenu.current = false
                 setSelectedId(null); setGroupIds([]); setListOpen(false)
                 if (filterPanel.current) filterPanel.current.open = false
                 const feature = saved[0]
@@ -111,6 +134,7 @@ export default function MapView(props: Props) {
                 return
             }
             setSelectedId(null);setGroupIds([])
+            if (filterPanel.current) filterPanel.current.open=false
             if (latest.current.picking) {
                 latest.current.onPick({ latitude: event.lngLat.lat, longitude: event.lngLat.lng })
                 return
@@ -157,20 +181,91 @@ export default function MapView(props: Props) {
         map.flyTo({ center: [longitude, latitude], zoom: Math.max(16, map.getZoom()), padding: props.draggableSelection ? { bottom: 230, top: 0, left: 0, right: 0 } : 0, essential: false })
         return () => { marker.remove() }
     }, [props.selection, props.draggableSelection])
+    function change(next: Filters) {
+        request.current++
+        setPending(false)
+        setLocationError('')
+        setFilters(next)
+        setListOpen(false)
+        setSelectedId(null)
+        setTargets([])
+        setGroupIds([])
+    }
+    function nearby() {
+        if (filters.nearby) return change({...filters,nearby:false})
+        const id = ++request.current
+        const failure = () => {
+            if (id !== request.current) return
+            setPending(false)
+            setPosition(null)
+            setLocationError('Standort nicht verfügbar. Du kannst die Karte weiterhin verwenden.')
+        }
+        if (!navigator.geolocation) return failure()
+        setPending(true)
+        navigator.geolocation.getCurrentPosition(({coords})=>{
+            if (id !== request.current) return
+            setPosition({latitude:coords.latitude, longitude:coords.longitude})
+            change({...filters,nearby:true})
+        },failure,{ timeout:10000,maximumAge:60000 })
+    }
+    function show(id: string | null) {
+        request.current++
+        setPending(false)
+        setLocationError('')
+        fromMenu.current = true
+        setSelectedId(id)
+        setListOpen(!id)
+        setGroupIds([])
+        setTargets([])
+        if (filterPanel.current) filterPanel.current.open=false
+    }
+    function choose() {
+        const time = berlinTime(new Date())
+        const current = filters.open
+            ? discover(props.places,filters,position,time,props.ratings,props.userId)
+            : visiblePlaces
+        const place = surprise(current,selectedId)
+        setNow(time)
+        if (place) show(place.id)
+        else {
+            show(null)
+            setListOpen(false)
+            setLocationError('Keine Orte für diese Filter.')
+        }
+    }
+    useEffect(()=>{
+        const map = mapRef.current
+        const stage = container.current?.parentElement
+        const sheet = stage?.querySelector('.place-sheet')
+        if (!map || !selected || !stage || !sheet || props.picking) return
+        const center: [number,number] = [selected.longitude,selected.latitude]
+        const ring = document.createElement('div')
+        ring.className = 'selected-ring'
+        const marker = new Marker({element:ring}).setLngLat(center).addTo(map)
+        const frame = () => {
+            const width = stage.clientWidth, height = stage.clientHeight
+            const side = width > 600
+            const x = side ? (width + sheet.clientWidth + 12)/2 : width/2
+            const free = height - sheet.clientHeight
+            const y = side ? height/2 : free > 120 ? (free + 56)/2 : free/2
+            map.easeTo({center,zoom:fromMenu.current ? Math.max(map.getZoom(),17) : map.getZoom(),offset:[x-width/2,y-height/2],duration:350})
+        }
+        const observer = new ResizeObserver(frame)
+        observer.observe(sheet)
+        observer.observe(stage)
+        return () => { observer.disconnect(); marker.remove() }
+    },[selected,props.picking])
     return <>
         <div ref={container} className={`map ${props.picking ? 'is-picking' : ''}`} />
-        {!props.picking && <details ref={filterPanel} className="map-filters"><summary>{t('Filter & Ortsliste')} · {visiblePlaces.length}</summary>
-            <label>{t('Kategorie')}<select value={category} onChange={e=>{setCategory(e.target.value as PlaceCategory|'');closeSelection()}}><option value="">{t('Alle')}</option>{Object.entries(categoryLabels).map(([v,label])=><option key={v} value={v}>{t(label)}</option>)}</select></label>
-            <label>{t('Entdeckerstatus')}<select value={status} onChange={e=>{setStatus(e.target.value as PlaceStatus|'');closeSelection()}}><option value="">{t('Alle')}</option>{Object.entries(statusLabels).map(([v,label])=><option key={v} value={v}>{t(label)}</option>)}</select></label>
-            <small>{t('Filter gelten für gespeicherte Orte. Kartengeschäfte bleiben sichtbar.')}</small>
-            <button onClick={()=>{setListOpen(true);closeSelection();setTargets([]);if(filterPanel.current)filterPanel.current.open=false}}>{t('Orte als Liste anzeigen')}</button>
-            {(category || status) && <button onClick={()=>{setCategory('');setStatus('')}}>{t('Filter zurücksetzen')}</button>}
-        </details>}
+        {!props.picking && <DiscoveryBar panel={filterPanel} count={visiblePlaces.length} filters={filters}
+            pending={pending} change={change} nearby={nearby} choose={choose} list={()=>show(null)} />}
         {!props.picking && (groupIds.length>0 || listOpen) && <section className="saved-place-panel place-list" aria-label={t('Gespeicherte Orte')} onKeyDown={e=>{if(e.key==='Escape'){setListOpen(false);closeSelection()}}}>
             <header><h2 ref={listHeading} tabIndex={-1}>{groupIds.length > 0 && `${groupIds.length} · `}{t(groupIds.length?groupLabel:'Gespeicherte Orte')}</h2><button aria-label={t('Schließen')} onClick={()=>{setListOpen(false);closeSelection()}}>✕</button></header>
-            <div className="saved-place-body">{!visiblePlaces.length && <p>{t('Keine Orte für diese Filter.')}</p>}{visiblePlaces.filter(p=>!groupIds.length || groupIds.includes(p.id)).map(p=><button className="place-list-item" key={p.id} onClick={()=>{setSelectedId(p.id);setGroupIds([]);setListOpen(false);setTargets([]);mapRef.current?.easeTo({center:[p.longitude,p.latitude],zoom:Math.max(15,mapRef.current.getZoom())})}}><strong>{p.name}</strong><small>{t(categoryLabels[p.category])} · {p.neighborhood || p.district} · {t(statusLabels[p.status])}</small></button>)}</div>
+            <div className="saved-place-body">{!visiblePlaces.length && <p>{t('Keine Orte für diese Filter.')}</p>}{visiblePlaces.filter(p=>!groupIds.length || groupIds.includes(p.id)).map(p=><button className="place-list-item" key={p.id} onClick={()=>show(p.id)}><strong>{p.name}</strong><small>{t(categoryLabels[p.category])} · {p.neighborhood || p.district} · {t(statusLabels[p.status])}</small></button>)}</div>
         </section>}
-        {selected && !props.picking && !listOpen && <PlaceDetails key={selected.id} place={selected} ratings={props.ratings} userId={props.userId} onClose={closeSelection} onEdit={p=>{closeSelection();props.onEdit(p)}} onDelete={props.onDelete}/>}
+        {selected && !props.picking && !listOpen && <PlaceDetails key={selected.id} place={selected} now={now}
+            distance={position ? distanceInMeters(position,selected) : undefined}
+            ratings={props.ratings} userId={props.userId} onClose={closeSelection} onEdit={p=>{closeSelection();props.onEdit(p)}} onDelete={props.onDelete}/>}
         {targets.length > 0 && !props.picking && <section className="map-place-preview" aria-label={t('Ort auf der Karte')}>
             <div className="map-place-preview-header"><strong>{t('Ort auf der Karte')}</strong>
                 <button type="button" onClick={() => setTargets([])} aria-label={t('Schließen')}>✕</button></div>
