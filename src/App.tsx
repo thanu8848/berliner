@@ -1,3 +1,4 @@
+import MyBerlin from './components/MyBerlin'
 import { openLocalStore } from './services/localStore'
 import { updateRating, latestRatings } from './services/ratings'
 import type { Rating, Scores } from './types/rating'
@@ -53,6 +54,8 @@ export default function App() {
         return () => clearTimeout(timer)
     },[notice])
     const [draft, setDraft] = useState<Draft | null>(null)
+    const [profile,setProfile] = useState(false)
+    const revealPlace = useRef<((id:string)=>void) | null>(null)
     const [panelOpen, setPanelOpen] = useState(false)
     const [screen, setScreen] = useState<Screen>('choose')
     const [addressPreview, setAddressPreview] = useState<(AddressLocation & { name: string }) | null>(null)
@@ -175,10 +178,23 @@ export default function App() {
     }
     const panelTitle = screen === 'choose' ? t('Ort hinzufügen') : screen === 'google' ? t('Mit Google Maps hinzufügen') : t(draft?.editing ? 'Ort bearbeiten' : 'Angaben prüfen')
     return <main className="app">
-        <header className="app-header"><div><h1>Berliner<span className="brand-dot">.</span></h1><p>{t('Deine Stadt. Deine Lieblingsorte.')}</p></div><LanguageSwitcher /></header>
+        <header className="app-header"><div><h1>Berliner<span className="brand-dot">.</span></h1><p>{t('Deine Stadt. Deine Lieblingsorte.')}</p></div>
+            <button className="my-berlin-link" disabled={picking || !!addressPreview || !store} onClick={()=>setProfile(true)}>
+                {t('Mein Berlin')}
+            </button>
+            <LanguageSwitcher />
+        </header>
+        {profile && <MyBerlin data={{version:2,userId,places:allPlaces,ratings}}
+            close={()=>setProfile(false)}
+            select={id=>{setProfile(false);revealPlace.current?.(id)}}
+            save={batch=>{
+                if (!persistPlaces(batch.fresh ? batch.places : [...allPlaces,...batch.places],[...ratings,...batch.ratings])) return false
+                setNotice(null)
+                return true
+            }}/>}
         {storageError && <p className="storage-error" role="alert">{t('Lokale Daten konnten nicht sicher gespeichert oder geladen werden. Bitte sichere deine Eingaben und lade die Seite neu.')}</p>}
         <div className="map-stage">
-            <MapView ratings={ratings} userId={userId} onChoosePlace={chooseCatalog} places={allPlaces} selection={addressPreview ?? draft?.location ?? null} picking={picking || Boolean(addressPreview)} draggableSelection={Boolean(addressPreview)} onPick={point => addressPreview ? setAddressPreview(current => current ? { ...current, ...point } : null) : selectLocation(point)} onEdit={editPlace} onDelete={deletePlace} />
+            <MapView revealPlace={revealPlace} ratings={ratings} userId={userId} onChoosePlace={chooseCatalog} places={allPlaces} selection={addressPreview ?? draft?.location ?? null} picking={picking || Boolean(addressPreview)} draggableSelection={Boolean(addressPreview)} onPick={point => addressPreview ? setAddressPreview(current => current ? { ...current, ...point } : null) : selectLocation(point)} onEdit={editPlace} onDelete={deletePlace} />
             {addressPreview ? <div className="map-pick-card address-confirmation">
                 <strong>{t('Möglichen Standort gefunden')}</strong>
                 <span>{addressPreview.name || t('Neuer Ort')} · {addressPreview.address}</span>

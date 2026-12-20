@@ -1,0 +1,71 @@
+.my-berlin-link { margin-left:auto; background:#e4efe6; font-weight:700; font-size:14px; white-space:nowrap; }
+.language-switcher b { display:none; }
+@media (max-width:520px) {
+  .app-header { gap:4px; padding-inline:10px; }
+  .app-header h1 { font-size:24px; }
+  .app-header p { display:none; }
+  .language-switcher { gap:0; }
+  .language-switcher button { min-width:44px; min-height:44px; }
+  .language-switcher span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .language-switcher b { display:inline; }
+  .my-berlin-link { padding-inline:9px; font-size:13px; }
+}
+body:has(.my-berlin[open]) { overflow:hidden; }
+.my-berlin {
+  border:none; color:inherit; width:min(520px,100%); max-width:none; height:min(890px,100dvh);
+  max-height:100dvh; padding:0; background:#fbfcf8; border-radius:22px; overflow:hidden;
+}
+.my-berlin[open] { display:flex; flex-direction:column; }
+.my-berlin::backdrop { background:#102c2855; }
+.my-berlin header, .my-berlin nav, .collection-sort, .atlas-title, .legend, .area-row, .next-area {
+  display:flex; align-items:center; justify-content:space-between; gap:6px;
+}
+.my-berlin header { padding:max(10px,env(safe-area-inset-top)) 16px 6px; }
+.my-berlin h2 { font-size:24px; letter-spacing:-.7px; margin:0; }
+.my-berlin header button { background:#eaf0e9; border:none; }
+.my-berlin nav { margin:0 14px; border-bottom:1px solid #d5e0d7; gap:0; }
+.my-berlin nav button { flex:1; font-size:14px; padding:10px 4px; background:none; border:0; border-radius:0; border-bottom:3px solid transparent; }
+.my-berlin nav button[aria-pressed=true] { border-color:#195f4e; font-weight:bold; }
+.berlin-body { padding:14px 16px calc(30px + env(safe-area-inset-bottom)); overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere; }
+.atlas { background:#eff4ed; padding:14px; border-radius:18px; }
+.atlas-title strong { display:block; font-size:29px; letter-spacing:-1px; }
+.atlas-title span { font-size:14px; }
+.atlas-title b { border-radius:24px; padding:8px 12px; color:white; background:#195f4e; }
+.atlas progress { width:100%; height:9px; margin:9px 0; border:0; accent-color:#238267; }
+.atlas progress::-webkit-progress-bar { background:#d4dfd8; border-radius:6px; }
+.atlas progress::-webkit-progress-value { background:#238267; border-radius:6px; }
+.atlas svg { display:block; width:100%; max-height:34dvh; margin:auto; }
+.atlas path { stroke:white; stroke-width:1.55; stroke-linejoin:round; cursor:pointer; }
+.atlas path:hover, .atlas path.chosen { stroke:#10362d; stroke-width:4; }
+.legend { margin:10px 0 14px; font-size:13px; flex-wrap:wrap; }
+.rating-counts { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 14px; font-size:13px; margin:16px 0 8px; }
+.legend span::before,.rating-counts i,.collection-item i { content:''; display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; background:#238267; }
+.legend span:nth-child(2)::before { background:#e6b24e; }
+.legend span:last-child::before { background:#d4dfd8; border:1px solid #97a69c; }
+.area-summary { display:grid; gap:6px; margin-top:10px; }
+.area-summary p { margin:0; }
+.next-area { width:100%; padding-block:14px; margin-top:12px; }
+.berlin-counts { margin:20px 0 12px; display:grid; grid-template-columns:repeat(3,1fr); font-size:13px; text-align:center; }
+.berlin-counts div + div { border-left:1px solid #d5e0d7; }
+.berlin-counts b { display:block; font-size:21px; margin-bottom:4px; }
+.berlin-body summary { font-size:14px; padding:14px 0; border-top:1px solid #d5e0d7; }
+.berlin-body summary strong { float:right; }
+.area-row { width:100%; background:#edf4ec; border:0; margin-bottom:4px; font-size:14px; text-align:left; }
+.area-row span { white-space:nowrap; }
+.collection-sort { margin:12px 0; }
+.collection-sort select { width:auto; }
+.area-reset { margin-bottom:12px; }
+.collection-item { display:grid; grid-template-columns:1fr auto; width:100%; text-align:left; gap:5px; padding:14px; margin-top:8px; }
+.collection-item small { grid-column:1/-1; }
+.collection-item b { font-size:14px; }
+.backup { line-height:1.5; }
+.backup button { width:100%; }
+.backup input { margin-top:10px; }
+@media(max-width:600px) {
+  .my-berlin { border-radius:0; }
+  .berlin-body { padding-inline:12px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .my-berlin[open] { animation:berlin-appear .2s ease-out; }
+  @keyframes berlin-appear { from { opacity:0; transform:translateY(12px); } }
+}

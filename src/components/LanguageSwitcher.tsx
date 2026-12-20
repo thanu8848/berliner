@@ -12,7 +12,8 @@ export default function LanguageSwitcher() {
                     aria-pressed={i18n.resolvedLanguage === language}
                     onClick={() => void i18n.changeLanguage(language)}
                 >
-                    {language === 'de' ? 'Deutsch' : 'English'}
+                    <span>{language === 'de' ? 'Deutsch' : 'English'}</span>
+                    <b aria-hidden="true">{language.toUpperCase()}</b>
                 </button>
             ))}
         </nav>

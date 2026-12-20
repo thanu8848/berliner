@@ -1,5 +1,5 @@
 import type { Rating } from '../types/rating'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useImperativeHandle, type Ref, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Map, Marker, NavigationControl, GeolocateControl, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
@@ -21,6 +21,7 @@ import type { Place } from '../types/place'
 setWorkerUrl(workerUrl)
 export interface Location { latitude: number; longitude: number }
 interface Props {
+    revealPlace?: Ref<(id:string)=>void>
     ratings: Rating[]
     userId: string
     places: Place[]
@@ -219,6 +220,10 @@ export default function MapView(props: Props) {
         setTargets([])
         if (filterPanel.current) filterPanel.current.open=false
     }
+    useImperativeHandle(props.revealPlace,()=> (id:string)=>{
+        if (!visiblePlaces.some(place=>place.id===id)) setFilters(defaults)
+        show(id)
+    })
     function choose() {
         const time = berlinTime(new Date())
         const current = filters.open
